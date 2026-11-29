@@ -1,10 +1,8 @@
 import Link from "../../../components/org-link";
-import { SortButton } from "../../../components/sort-header";
-import { parseSort, sortRows } from "../../../components/sorting";
 import { ago } from "../../../components/format";
 import { Icon } from "../../../components/icons";
 import { installCommandPs1, installCommandSh } from "../../../server/agent-install";
-import { MACHINE_SORTS, lookUpPairing, machineSortKeys, viewMachines, type MachineView } from "../../../server/machines";
+import { lookUpPairing, viewMachines, type MachineView } from "../../../server/machines";
 import { deps, pageWebUrl, requireOrg } from "../../../server/runtime";
 import { CmdBox } from "./cmd-box";
 import { claudeAccountLabel, DiskStatus, LoginChip, MachineResources, MachineStatusChip, ReadyChip, SlotBar, SlotChips, machineName, osLabel } from "./machine-parts";
@@ -13,14 +11,13 @@ import { tagColor } from "../../../components/state-pill";
 
 export const dynamic = "force-dynamic";
 
-export default async function MachinesPage({ searchParams }: { searchParams: Promise<{ code?: string; sort?: string; dir?: string }> }) {
+export default async function MachinesPage({ searchParams }: { searchParams: Promise<{ code?: string }> }) {
   const { member, org } = await requireOrg();
-  const search = await searchParams;
-  const { code } = search;
+  const { code } = await searchParams;
   const [{ machines, mine }, web] = await Promise.all([viewMachines(deps(org.id), org, member), pageWebUrl()]);
   // The Agent opens this page with its code: show the computer, ready to approve.
   const opened = code ? await lookUpPairing(deps(org.id), member, code) : null;
-  const others = sortRows(machines.filter((m) => !m.mine), parseSort(search, MACHINE_SORTS), machineSortKeys);
+  const others = machines.filter((m) => !m.mine);
   const now = new Date();
 
   const pairing = opened ? (
@@ -78,13 +75,6 @@ export default async function MachinesPage({ searchParams }: { searchParams: Pro
                 {others.filter((m) => m.connected).length} online
               </span>
             </h2>
-          </div>
-          <div className="sort-bar" role="group" aria-label="Sort Team Machines">
-            <span>Sort by</span>
-            <SortButton column="name" label="Name" />
-            <SortButton column="owner" label="Owner" />
-            <SortButton column="status" label="Status" />
-            <SortButton column="busy" label="Busy Slots" first="desc" />
           </div>
           <ul className="mach-rack" data-testid="team-machines">
             {others.map((machine) => (
