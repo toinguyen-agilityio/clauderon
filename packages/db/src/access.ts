@@ -120,6 +120,8 @@ export function notifyMemberRevoked(db: Db): Publish {
 }
 
 export type AuditInput = {
+  /** The Organization the action happened in; absent for app-level actions (ADR 0013). */
+  orgId?: string | null;
   actorEmail: string;
   action: string;
   subjectType: string;

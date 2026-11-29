@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { connect, type Db } from "./client";
-import { migrate } from "./migrate";
+import { migrate, migrateUpTo } from "./migrate";
 
 export type TestDatabase = { db: Db; url: string; drop: () => Promise<void> };
 
@@ -11,6 +11,16 @@ export type TestDatabase = { db: Db; url: string; drop: () => Promise<void> };
  * user may create databases.
  */
 export async function createTestDatabase(): Promise<TestDatabase> {
+  const { migrateRest: _, ...test } = await createTestDatabaseAt(null);
+  return test;
+}
+
+/**
+ * A fresh database migrated only up to and including the migration tagged
+ * `lastTag` (all of them when null), for testing a data migration against
+ * rows written under the old schema; `migrateRest` applies the remaining ones.
+ */
+export async function createTestDatabaseAt(lastTag: string | null): Promise<TestDatabase & { migrateRest: () => Promise<void> }> {
   const serverUrl = process.env.TEST_DATABASE_URL ?? "postgres://clauderon:clauderon@localhost:54329/clauderon";
   const name = `clauderon_test_${randomUUID().replaceAll("-", "")}`;
   const admin = new pg.Client({ connectionString: serverUrl });
@@ -21,11 +31,13 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   const url = new URL(serverUrl);
   url.pathname = `/${name}`;
   const handle = connect(url.toString());
-  await migrate(handle.db);
+  if (lastTag === null) await migrate(handle.db);
+  else await migrateUpTo(handle.db, lastTag);
 
   return {
     db: handle.db,
     url: url.toString(),
+    migrateRest: () => migrate(handle.db),
     drop: async () => {
       await handle.close();
       const cleanup = new pg.Client({ connectionString: serverUrl });

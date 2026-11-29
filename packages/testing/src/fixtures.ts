@@ -1,4 +1,5 @@
 import { buildFlowSnapshot, hashToken, schema, seedSamples, startBatch, type Db } from "@clauderon/db";
+import type { OrgRole } from "@clauderon/core";
 import { eq } from "drizzle-orm";
 
 // Rows for app tests, written straight to the real test database.
@@ -27,8 +28,26 @@ export async function machineRow(db: Db, memberId: string, values: Partial<typeo
   return row!;
 }
 
-export async function projectRow(db: Db, owner = "acme", repo = "web", baseBranch = "main") {
-  const [row] = await db.insert(schema.project).values({ owner, repo, baseBranch, enabledByEmail: "seed@test" }).returning();
+/** An Organization; `slug` "acme" is the one the other fixtures use unless told otherwise. */
+export async function orgRow(db: Db, slug = "acme", name = slug === "acme" ? "Acme" : slug) {
+  const [row] = await db
+    .insert(schema.organization)
+    .values({ slug, name })
+    .onConflictDoUpdate({ target: schema.organization.slug, set: { slug } })
+    .returning();
+  return row!;
+}
+
+/** Makes a Member part of an Organization (default: Acme) with a role. */
+export async function membershipRow(db: Db, memberId: string, role: OrgRole = "member", orgId?: string) {
+  const org = orgId ?? (await orgRow(db)).id;
+  await db.insert(schema.membership).values({ orgId: org, memberId, role }).onConflictDoUpdate({ target: [schema.membership.orgId, schema.membership.memberId], set: { role } });
+  return org;
+}
+
+export async function projectRow(db: Db, owner = "acme", repo = "web", baseBranch = "main", orgId?: string) {
+  const org = orgId ?? (await orgRow(db)).id;
+  const [row] = await db.insert(schema.project).values({ orgId: org, owner, repo, baseBranch, enabledByEmail: "seed@test" }).returning();
   return row!;
 }
 
