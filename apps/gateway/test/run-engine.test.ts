@@ -7,6 +7,7 @@ import {
   memberRow,
   memorySocketPair,
   machineRow,
+  membershipRow,
   orgRow,
   projectRow,
   sampleFlowId,
@@ -316,12 +317,39 @@ describe("Run engine", () => {
     // A browser subscribed after the line was stored gets it backfilled.
     const [browser, server] = memorySocketPair();
     browser.onMessage((text) => lines.push(JSON.parse(text).text));
-    await gateway.live.handle(server, JSON.stringify({ type: "subscribe.log", attemptId: attempt.id }));
+    await gateway.live.handle(server, JSON.stringify({ type: "subscribe.log", attemptId: attempt.id }), null);
     agent.send("node.log", { attemptId: attempt.id, seq: 1, stream: "stdout", text: "again ghp_abcdefghijklmnopqrstuvwxyz0123" });
     await flush();
 
     expect((await logChunksOf(db, attempt.id)).map((c) => c.text)).toEqual(["token ••• and •••", "again •••"]);
     expect(lines).toEqual(["token ••• and •••", "again •••"]);
+  });
+
+  it("streams a Run and its logs only to Members of the Run's Organization (ADR 0013)", async () => {
+    const { member, machine, tickets, gateway, agent, clock, flush } = await setup();
+    succeedEverything(agent);
+    agent.respond("node.run", (run, a) => a.send("node.log", { attemptId: run.attemptId, seq: 0, stream: "stdout", text: "secret plan" }));
+    const start = await startSampleBatch(db, member, machine.id, [tickets[0]!.id], clock.now());
+    await gateway.engine.schedule(machine.id);
+    await flush();
+    const runId = start.ok ? start.runIds[0]! : "";
+    const attempt = (await attemptsOfRun(db, runId)).at(-1)!;
+    const orgOfRun = (await getRun(db, runId))!.orgId;
+
+    const listen = async (viewerId: string) => {
+      const got: string[] = [];
+      const [browser, server] = memorySocketPair();
+      browser.onMessage((text) => got.push(JSON.parse(text).type));
+      await gateway.live.handle(server, JSON.stringify({ type: "subscribe.log", attemptId: attempt.id }), { id: viewerId });
+      await gateway.live.handle(server, JSON.stringify({ type: "subscribe.run", runId }), { id: viewerId });
+      gateway.live.runChanged(runId);
+      return got;
+    };
+    const outsider = await memberRow(db, "eve@example.com");
+    await membershipRow(db, outsider.id, "owner", (await orgRow(db, "other")).id);
+    expect(await listen(outsider.id)).toEqual([]);
+    await membershipRow(db, member.id, "member", orgOfRun);
+    expect(await listen(member.id)).toEqual(["log", "run.changed"]);
   });
 
   it("a disconnected Machine starts nothing until its Agent says hello again", async () => {

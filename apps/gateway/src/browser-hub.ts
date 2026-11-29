@@ -35,7 +35,7 @@ export class BrowserHub {
     const pending: string[] = [];
     let member: Member | null = null;
     const handle = (text: string) => {
-      void live?.handle(socket, text).catch(() => {});
+      void live?.handle(socket, text, member).catch(() => {});
       if (member) void drafts?.handle(socket, member, text).catch((error: unknown) => this.opts.log?.(`flow draft: ${String(error)}`));
     };
     socket.onMessage((text) => (member ? handle(text) : pending.push(text)));
