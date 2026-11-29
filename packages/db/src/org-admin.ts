@@ -173,7 +173,8 @@ export type OrgMemberRow = {
   pictureUrl: string | null;
   role: OrgRole;
   joinedAt: Date;
-  machine: { id: string; connected: boolean; paired: boolean } | null;
+  lastSignInAt: Date | null;
+  machine: { id: string; connected: boolean; paired: boolean; claudeLoggedIn: boolean; ghLoggedIn: boolean } | null;
   /** Active Runs this Member started in this Organization. */
   activeRuns: number;
 };
@@ -188,8 +189,11 @@ export async function listOrgMembers(db: Db, orgId: string): Promise<OrgMemberRo
       pictureUrl: member.pictureUrl,
       role: membership.role,
       joinedAt: membership.createdAt,
+      lastSignInAt: member.lastSignInAt,
       machineId: machine.id,
       connected: machine.connected,
+      claudeLoggedIn: machine.claudeLoggedIn,
+      ghLoggedIn: machine.ghLoggedIn,
       tokenHash: machine.tokenHash,
       activeRuns: sql<number>`(select count(*)::int from run where run.org_id = ${orgId} and run.starter_member_id = "member"."id" and run.state not in ('succeeded', 'cancelled'))`,
     })
@@ -199,7 +203,10 @@ export async function listOrgMembers(db: Db, orgId: string): Promise<OrgMemberRo
     .where(eq(membership.orgId, orgId));
   const rank = (r: OrgRole) => ORG_ROLES.indexOf(r);
   return rows
-    .map(({ machineId, connected, tokenHash, ...r }) => ({ ...r, machine: machineId ? { id: machineId, connected: Boolean(connected), paired: tokenHash !== null } : null }))
+    .map(({ machineId, connected, tokenHash, claudeLoggedIn, ghLoggedIn, ...r }) => ({
+      ...r,
+      machine: machineId ? { id: machineId, connected: Boolean(connected), paired: tokenHash !== null, claudeLoggedIn: Boolean(claudeLoggedIn), ghLoggedIn: Boolean(ghLoggedIn) } : null,
+    }))
     .sort((a, b) => rank(a.role) - rank(b.role) || (a.name ?? a.email).localeCompare(b.name ?? b.email));
 }
 

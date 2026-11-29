@@ -74,20 +74,9 @@
 .org-affix:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
 .org-affix input:focus { outline: none; }
 
-.org-invites { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; border-radius: var(--r-md); background: var(--wait-bg); border: 1px solid color-mix(in srgb, var(--wait) 25%, transparent); }
-.org-invites-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
-.org-invites-head h2 { font-size: 16px; }
-.org-invites-head p { margin: 0; max-width: 56ch; color: var(--fg2); }
-.org-invite-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--wait) 18%, transparent); }
-.org-members .org-group th { padding: 16px 12px 6px; font-size: 13px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--heading); background: transparent; border-bottom: 0; }
-.org-members .org-group th span { font-weight: 500; color: var(--fg3); margin-left: 6px; }
-.org-who { display: flex; align-items: center; gap: 12px; }
-.org-name { font-weight: 500; display: flex; gap: 6px; align-items: center; }
-.org-members .mem-you { --c: var(--accent); }
-.org-held { display: block; margin-top: 2px; font-size: 12px; color: var(--wait); }
+.org-held { flex-basis: 100%; font-size: 12px; color: var(--wait); }
 .org-rolecell { display: inline-flex; flex-direction: column; gap: 4px; }
 .org-rolesel { height: 30px; width: auto; }
-.org-members .actions { text-align: right; }
 
 .org-settings { display: flex; flex-direction: column; max-width: 960px; }
 .org-sec { display: flex; flex-wrap: wrap; gap: 20px 48px; padding: 28px 0; border-top: 1px solid var(--line); }

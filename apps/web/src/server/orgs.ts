@@ -95,6 +95,21 @@ export type MembersPageView = {
   viewerId: string;
 };
 
+/** The Members columns a Member can sort by. */
+export const MEMBER_SORTS = ["member", "status", "signin", "machine"] as const;
+
+type SortableMember = { name: string | null; email: string; invited: boolean; lastSignInAt: Date | null; machine: { paired: boolean; connected: boolean } | null };
+
+/** Machine state, offline first when ascending: no Machine, not paired, offline, online. */
+const machineRank = (m: SortableMember["machine"]) => (!m ? 0 : !m.paired ? 1 : m.connected ? 3 : 2);
+
+export const memberSortKeys = {
+  member: (r: SortableMember) => r.name ?? r.email,
+  status: (r: SortableMember) => Number(r.invited),
+  signin: (r: SortableMember) => r.lastSignInAt,
+  machine: (r: SortableMember) => machineRank(r.machine),
+};
+
 const REMOVE = { owner: "remove-owner", admin: "remove-admin", member: "remove-member" } as const;
 const INVITE = { owner: "invite-owner", admin: "invite-admin", member: "invite-member" } as const;
 
