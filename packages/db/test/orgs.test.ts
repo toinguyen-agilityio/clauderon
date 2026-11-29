@@ -1,16 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
-import { addAllowlistEntry, joinLegacyOrg, landingOrg, membershipBySlug, membershipIn, membershipsOf, schema, setLastOrg, signIn, type Db } from "../src/index";
+import { landingOrg, membershipBySlug, membershipIn, membershipsOf, schema, setLastOrg, type Db } from "../src/index";
 import { createTestDatabase, type TestDatabase } from "../src/test-database";
 
 let test: TestDatabase;
 let db: Db;
-const operators = ["op@example.com"];
 const now = new Date("2026-11-16T09:00:00Z");
-const profile = (email: string, emailVerified = true) => ({ email, emailVerified, name: null, picture: null });
 const member = async (email: string) => (await db.insert(schema.member).values({ email }).returning())[0]!;
 const org = async (slug: string, createdAt: Date) => (await db.insert(schema.organization).values({ slug, name: slug, createdAt }).returning())[0]!;
-const roles = async () => (await db.select({ m: schema.membership.memberId, r: schema.membership.role }).from(schema.membership)).map((x) => x.r);
 
 beforeAll(async () => {
   test = await createTestDatabase();
@@ -67,47 +64,3 @@ describe("which Organization", () => {
   });
 });
 
-describe("joinLegacyOrg", () => {
-  it("creates Agility on an empty database", async () => {
-    const ann = await member("ann@example.com");
-    expect(await joinLegacyOrg(db, ann.id, "member")).toMatchObject({ name: "Agility", slug: "agility" });
-    expect(await roles()).toEqual(["member"]);
-  });
-
-  it("joins the oldest Organization, once", async () => {
-    const older = await org("older", new Date("2026-01-01"));
-    await org("newer", new Date("2026-02-01"));
-    const ann = await member("ann@example.com");
-    expect((await joinLegacyOrg(db, ann.id, "member")).id).toBe(older.id);
-    await joinLegacyOrg(db, ann.id, "member");
-    expect(await roles()).toEqual(["member"]);
-  });
-
-  it("promotes to Owner but never demotes", async () => {
-    const ann = await member("ann@example.com");
-    await joinLegacyOrg(db, ann.id, "member");
-    await joinLegacyOrg(db, ann.id, "owner");
-    expect(await roles()).toEqual(["owner"]);
-    await joinLegacyOrg(db, ann.id, "member");
-    expect(await roles()).toEqual(["owner"]);
-  });
-});
-
-describe("signIn and memberships", () => {
-  it("makes an allowlisted email a Member of the oldest Organization, even if it never signed in before", async () => {
-    await org("agility", new Date("2026-01-01"));
-    await addAllowlistEntry(db, "op@example.com", "ann@example.com", operators);
-    const result = await signIn(db, profile("ann@example.com"), operators, now);
-    expect(result.ok && (await membershipsOf(db, result.member.id)).map((m) => [m.org.slug, m.role])).toEqual([["agility", "member"]]);
-  });
-
-  it("makes an Operator its Owner", async () => {
-    const result = await signIn(db, profile("op@example.com"), operators, now);
-    expect(result.ok && (await membershipsOf(db, result.member.id)).map((m) => m.role)).toEqual(["owner"]);
-  });
-
-  it("creates no membership for a refused sign-in", async () => {
-    await signIn(db, profile("stranger@example.com"), operators, now);
-    expect(await db.select().from(schema.membership)).toEqual([]);
-  });
-});

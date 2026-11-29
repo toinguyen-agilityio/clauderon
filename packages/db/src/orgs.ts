@@ -71,28 +71,3 @@ export async function memberSeesAttempt(db: Db, memberId: string, attemptId: str
     .where(eq(attempt.id, attemptId));
   return Boolean(row);
 }
-
-const LEGACY_ORG = { name: "Agility", slug: "agility" };
-
-/**
- * Temporary (until open sign-in, plan C): puts a signed-in Member in the
- * oldest Organization, creating Agility when there is none. `owner` promotes
- * an existing membership; nothing here ever demotes one.
- */
-export async function joinLegacyOrg(db: Db, memberId: string, role: OrgRole): Promise<Organization> {
-  return db.transaction(async (tx) => {
-    let [org] = await tx.select().from(organization).orderBy(asc(organization.createdAt)).limit(1);
-    if (!org) {
-      await tx.insert(organization).values(LEGACY_ORG).onConflictDoNothing({ target: organization.slug });
-      [org] = await tx.select().from(organization).where(eq(organization.slug, LEGACY_ORG.slug));
-    }
-    await tx
-      .insert(membership)
-      .values({ orgId: org!.id, memberId, role })
-      .onConflictDoUpdate({
-        target: [membership.orgId, membership.memberId],
-        set: { role: sql`case when excluded.role = 'owner' then 'owner'::org_role else ${membership.role} end` },
-      });
-    return org!;
-  });
-}
