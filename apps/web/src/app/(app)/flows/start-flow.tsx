@@ -1,6 +1,6 @@
 "use client";
 
-import type { InputType } from "@clauderon/core";
+import { isTextInputType, type InputType } from "@clauderon/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -14,7 +14,7 @@ import { TextInputFields, hasTextInput, linkList, type TextInputState } from "./
 type Loaded = NonNullable<Awaited<ReturnType<typeof loadFlowStartAction>>>;
 type Choice = { value: string; label: string };
 
-const INPUT_LABEL: Record<InputType, string> = { issue: "Ticket", branch: "Branch", "pull-request": "Pull request", plan: "Plan", summary: "Summary" };
+const INPUT_LABEL: Record<InputType, string> = { issue: "Ticket", branch: "Branch", "pull-request": "Pull request", plan: "Plan", summary: "Summary", text: "Text" };
 
 /**
  * Starts a Flow whose Input is not a Ticket: a form for that Input's type. `className`
@@ -85,7 +85,7 @@ function StartFlowDialog({ flowId, name, onClose }: { flowId: string; name: stri
   const type = data?.flow.inputType;
   const picks = type === "branch" || type === "pull-request";
   const many = type === "pull-request";
-  const textual = type === "plan" || type === "summary";
+  const textual = isTextInputType(type);
 
   useEffect(() => {
     if (!picks || !type || !projectId) return;

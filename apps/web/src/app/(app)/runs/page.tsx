@@ -165,7 +165,7 @@ export default async function RunsPage({ searchParams }: { searchParams: Promise
 }
 
 // A Run without a Ticket started from its Flow's Input; shown in the Input Type's colour, as on the Flow canvas.
-const INPUT: Record<string, string> = { "pull-request": "Pull request", branch: "Branch", plan: "Plan", summary: "Summary" };
+const INPUT: Record<string, string> = { "pull-request": "Pull request", branch: "Branch", plan: "Plan", summary: "Summary", text: "Text" };
 
 function StartedFrom({ ticketNumber, inputType, inputNumber }: { ticketNumber: number | null; inputType: string | null; inputNumber: number | null }) {
   if (ticketNumber !== null) return <span className="tk-num">#{ticketNumber}</span>;

@@ -1,4 +1,4 @@
-import { INPUT_TYPES, attachmentNames, checkAttachments, checkLinks, checkRunInput, composeInputText, isEntryKind, isMachineReady, queuePositions, runInputTitle, ticketKeys, validateFlow, type InputType, type RunInput } from "@clauderon/core";
+import { INPUT_TYPES, attachmentNames, isTextInputType, checkAttachments, checkLinks, checkRunInput, composeInputText, isEntryKind, isMachineReady, queuePositions, runInputTitle, ticketKeys, validateFlow, type InputType, type RunInput } from "@clauderon/core";
 import {
   buildFlowSnapshot,
   getMachineOfMember,
@@ -205,7 +205,7 @@ export async function startFromInput(deps: AppDeps, viewer: Viewer, input: Start
   const project = (await listProjects(deps.db)).find((p) => p.id === input.projectId);
   if (!project) return { ok: false, error: "Pick a Project." };
 
-  const text = flow.inputType === "plan" || flow.inputType === "summary";
+  const text = isTextInputType(flow.inputType);
   if (!text && ((input.links?.length ?? 0) > 0 || (input.files?.length ?? 0) > 0)) return { ok: false, error: "Only a plan or summary takes links and files." };
   const composed = text ? textInput(input) : null;
   if (composed && !composed.ok) return composed;
