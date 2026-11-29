@@ -18,8 +18,8 @@ describe("LiveHub: Needs you (#197)", () => {
     const live = hub();
     const needs = socket();
     const run = socket();
-    await live.handle(needs, JSON.stringify({ type: "subscribe.needs" }));
-    await live.handle(run, JSON.stringify({ type: "subscribe.run", runId: "r-1" }));
+    await live.handle(needs, JSON.stringify({ type: "subscribe.needs" }), null);
+    await live.handle(run, JSON.stringify({ type: "subscribe.run", runId: "r-1" }), null);
 
     live.needsChanged();
     expect(needs.sent).toEqual([{ type: "needs.changed" }]);
@@ -29,7 +29,7 @@ describe("LiveHub: Needs you (#197)", () => {
   it("runChanged does not send needs.changed", async () => {
     const live = hub();
     const needs = socket();
-    await live.handle(needs, JSON.stringify({ type: "subscribe.needs" }));
+    await live.handle(needs, JSON.stringify({ type: "subscribe.needs" }), null);
     live.runChanged("r-1");
     expect(needs.sent).toEqual([]);
   });
@@ -37,7 +37,7 @@ describe("LiveHub: Needs you (#197)", () => {
   it("drops a closed socket", async () => {
     const live = hub();
     const needs = socket();
-    await live.handle(needs, JSON.stringify({ type: "subscribe.needs" }));
+    await live.handle(needs, JSON.stringify({ type: "subscribe.needs" }), null);
     live.drop(needs);
     live.needsChanged();
     expect(needs.sent).toEqual([]);

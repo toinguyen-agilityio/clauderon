@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useOrgRouter } from "../../../components/org-link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BrowserEvent } from "@clauderon/protocol";
 import { closeOnBackdrop } from "../../../components/dialog";
@@ -85,7 +85,7 @@ function Composer({
  * ordinary import. The draft lives only in this dialog.
  */
 export function BuildFlow({ availability }: { availability: BuildAvailability }) {
-  const router = useRouter();
+  const router = useOrgRouter();
   const ref = useRef<HTMLDialogElement>(null);
   // The shell's socket (#198); the Gateway forgets this tab's drafts when it drops.
   const socket = useShellSocket();

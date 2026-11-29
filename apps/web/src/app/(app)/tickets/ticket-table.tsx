@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../../../components/org-link";
 import { useEffect, useState } from "react";
 import { Icon } from "../../../components/icons";
 import { runStateLook, tagColor, TicketStatusPill, ticketTone } from "../../../components/state-pill";

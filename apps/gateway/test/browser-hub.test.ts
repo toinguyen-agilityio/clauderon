@@ -1,10 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
-  addAllowlistEntry,
   createSession,
   listenMemberRevoked,
   notifyMemberRevoked,
-  removeAllowlistEntry,
+  endMemberAccess,
   signIn,
   sql,
   type Db,
@@ -32,7 +31,6 @@ beforeEach(async () => {
 });
 
 async function sessionFor(email: string) {
-  if (!operators.includes(email)) await addAllowlistEntry(db, "op@example.com", email, operators);
   const result = await signIn(db, { email, emailVerified: true, name: null, picture: null }, operators, clock.now());
   if (!result.ok) throw new Error("sign-in refused");
   return createSession(db, result.member.id, `token-${email}`, clock.now());
@@ -63,7 +61,7 @@ describe("BrowserHub", () => {
     expect((await open(createGatewayTicket(session.id, clock.now(), SECRET))).closeCode).toBe(CloseCode.Unauthorized);
   });
 
-  it("T0-11: removing an email closes that Member's open sockets with 4403", async () => {
+  it("T0-11: ending a Member's access closes that Member's open sockets with 4403", async () => {
     const stop = await listenMemberRevoked(test.url, (email) => hub.revoke(email));
     try {
       const ann = await sessionFor("ann@example.com");
@@ -71,7 +69,7 @@ describe("BrowserHub", () => {
       const annSocket = await open(createGatewayTicket(ann.id, clock.now(), SECRET));
       const opSocket = await open(createGatewayTicket(op.id, clock.now(), SECRET));
 
-      await removeAllowlistEntry(db, "op@example.com", "ann@example.com", operators, notifyMemberRevoked(db));
+      await endMemberAccess(db, "ann@example.com", new Date(), notifyMemberRevoked(db));
       await expect.poll(() => annSocket.closeCode, { timeout: 2000 }).toBe(CloseCode.Revoked);
       expect(opSocket.closed).toBe(false);
       expect(hub.count("ann@example.com")).toBe(0);

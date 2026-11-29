@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { and, asc, eq, gt, isNull, sql, type SQL } from "drizzle-orm";
 import pg from "pg";
 import type { Db } from "./client";
-import { allowlistEntry, auditEntry, member, memberAccount, session } from "./schema";
+import { auditEntry, member, memberAccount, session } from "./schema";
 
 // Sign-in, sessions and the allowlist (spec M0 §7). Web and Gateway both use
 // these, so every request re-checks the allowlist the same way.
@@ -26,22 +26,16 @@ export function isOperator(email: string, operators: readonly string[]): boolean
   return operators.includes(normalizeEmail(email));
 }
 
-export async function isAllowed(db: Db, email: string, operators: readonly string[]): Promise<boolean> {
-  const normalized = normalizeEmail(email);
-  if (operators.includes(normalized)) return true;
-  const rows = await db.select({ email: allowlistEntry.email }).from(allowlistEntry).where(eq(allowlistEntry.email, normalized));
-  return rows.length > 0;
-}
-
 export type GoogleProfile = { email: string; emailVerified: boolean; name: string | null; picture: string | null };
-export type SignInResult = { ok: true; member: Member } | { ok: false; reason: "unverified" | "not-allowed" };
+export type SignInResult = { ok: true; member: Member } | { ok: false; reason: "unverified" };
 
-/** Decides a Google sign-in; creates or updates the Member when allowed. */
-export async function signIn(db: Db, profile: GoogleProfile, operators: readonly string[], now: Date): Promise<SignInResult> {
+/**
+ * Decides a Google sign-in: open to every verified Google account (ADR 0013); creates or updates
+ * the Member. Which Organization they land in is decided per request (`ensureLandingOrg`).
+ */
+export async function signIn(db: Db, profile: GoogleProfile, _operators: readonly string[], now: Date): Promise<SignInResult> {
   if (!profile.emailVerified) return { ok: false, reason: "unverified" };
   const email = normalizeEmail(profile.email);
-  if (!(await isAllowed(db, email, operators))) return { ok: false, reason: "not-allowed" };
-
   const [row] = await db
     .insert(member)
     .values({ email, name: profile.name, pictureUrl: profile.picture, lastSignInAt: now })
@@ -78,18 +72,13 @@ export async function loadSessionById(db: Db, sessionId: string, operators: read
   return loadLiveSession(db, eq(session.id, sessionId), operators, now);
 }
 
-async function loadLiveSession(db: Db, match: SQL, operators: readonly string[], now: Date) {
+async function loadLiveSession(db: Db, match: SQL, _operators: readonly string[], now: Date) {
   const [row] = await db
     .select({ session, member })
     .from(session)
     .innerJoin(member, eq(member.id, session.memberId))
     .where(and(match, isNull(session.endedAt), gt(session.expiresAt, now)));
-  if (!row) return null;
-  if (!(await isAllowed(db, row.member.email, operators))) {
-    await db.update(session).set({ endedAt: now }).where(eq(session.id, row.session.id));
-    return null;
-  }
-  return row;
+  return row ?? null;
 }
 
 export async function endSession(db: Db, token: string, now: Date): Promise<void> {
@@ -120,6 +109,8 @@ export function notifyMemberRevoked(db: Db): Publish {
 }
 
 export type AuditInput = {
+  /** The Organization the action happened in; absent for app-level actions (ADR 0013). */
+  orgId?: string | null;
   actorEmail: string;
   action: string;
   subjectType: string;
@@ -129,64 +120,6 @@ export type AuditInput = {
 
 export async function recordAudit(db: Db, entry: AuditInput): Promise<void> {
   await db.insert(auditEntry).values({ ...entry, detail: entry.detail ?? {} });
-}
-
-export type AllowlistRow = { email: string; fromConfiguration: boolean; addedByEmail: string | null; addedAt: Date | null };
-
-export async function listAllowlist(db: Db, operators: readonly string[]): Promise<AllowlistRow[]> {
-  const entries = await db.select().from(allowlistEntry).orderBy(asc(allowlistEntry.email));
-  return [
-    ...operators.map((email) => ({ email, fromConfiguration: true, addedByEmail: null, addedAt: null })),
-    ...entries
-      .filter((e) => !operators.includes(e.email))
-      .map((e) => ({ email: e.email, fromConfiguration: false, addedByEmail: e.addedByEmail, addedAt: e.addedAt })),
-  ];
-}
-
-const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-export type AddResult = { ok: true; email: string } | { ok: false; reason: "invalid-email" | "duplicate" };
-
-export async function addAllowlistEntry(db: Db, actorEmail: string, email: string, operators: readonly string[]): Promise<AddResult> {
-  const normalized = normalizeEmail(email);
-  if (!EMAIL_SHAPE.test(normalized)) return { ok: false, reason: "invalid-email" };
-  if (operators.includes(normalized)) return { ok: false, reason: "duplicate" };
-
-  return db.transaction(async (tx) => {
-    const inserted = await tx
-      .insert(allowlistEntry)
-      .values({ email: normalized, addedByEmail: normalizeEmail(actorEmail) })
-      .onConflictDoNothing()
-      .returning();
-    if (inserted.length === 0) return { ok: false, reason: "duplicate" } as const;
-    await recordAudit(tx, { actorEmail: normalizeEmail(actorEmail), action: "allowlist.add", subjectType: "allowlist_entry", subjectId: normalized });
-    return { ok: true, email: normalized } as const;
-  });
-}
-
-export type RemoveResult = { ok: true } | { ok: false; reason: "operator" | "not-found" };
-
-export async function removeAllowlistEntry(
-  db: Db,
-  actorEmail: string,
-  email: string,
-  operators: readonly string[],
-  publish: Publish,
-  now: Date = new Date(),
-): Promise<RemoveResult> {
-  const normalized = normalizeEmail(email);
-  if (operators.includes(normalized)) return { ok: false, reason: "operator" };
-
-  const removed = await db.transaction(async (tx) => {
-    const rows = await tx.delete(allowlistEntry).where(eq(allowlistEntry.email, normalized)).returning();
-    if (rows.length === 0) return false;
-    await recordAudit(tx, { actorEmail: normalizeEmail(actorEmail), action: "allowlist.remove", subjectType: "allowlist_entry", subjectId: normalized });
-    return true;
-  });
-  if (!removed) return { ok: false, reason: "not-found" };
-
-  await endMemberAccess(db, normalized, now, publish);
-  return { ok: true };
 }
 
 /**

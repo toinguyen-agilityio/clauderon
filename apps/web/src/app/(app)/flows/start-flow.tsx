@@ -1,8 +1,7 @@
 "use client";
 
 import { isTextInputType, type InputType } from "@clauderon/core";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link, { useOrgRouter, useOrgSlug } from "../../../components/org-link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { closeOnBackdrop } from "../../../components/dialog";
 import { Icon } from "../../../components/icons";
@@ -60,7 +59,8 @@ export function StartFlow({
 
 function StartFlowDialog({ flowId, name, onClose }: { flowId: string; name: string; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const router = useRouter();
+  const router = useOrgRouter();
+  const orgSlug = useOrgSlug();
   const [data, setData] = useState<Loaded | null>(null);
   const [projectId, setProjectId] = useState("");
   const [choices, setChoices] = useState<Choice[] | null>(null);
@@ -133,7 +133,7 @@ function StartFlowDialog({ flowId, name, onClose }: { flowId: string; name: stri
     for (const link of linkList(text.links)) form.append("link", link);
     for (const file of text.files) form.append("file", file);
     try {
-      const res = await fetch(`/api/flows/${encodeURIComponent(flowId)}/start`, { method: "POST", body: form });
+      const res = await fetch(`/api/flows/${encodeURIComponent(flowId)}/start?org=${encodeURIComponent(orgSlug ?? "")}`, { method: "POST", body: form });
       return (await res.json()) as StartResult;
     } catch {
       return { ok: false, error: "Could not reach the app. Try again." };

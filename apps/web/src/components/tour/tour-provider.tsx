@@ -2,7 +2,8 @@
 
 import { driver, type Driver } from "driver.js";
 import "driver.js/dist/driver.css";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
+import { useOrgHref, useOrgRouter } from "../org-link";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { TourFacts } from "../../server/tour";
 import { COPY, detectLang, fill, stepText } from "./copy";
@@ -45,8 +46,9 @@ export function TourProvider({
   loadFacts: () => Promise<TourFacts>;
   children: ReactNode;
 }) {
-  const router = useRouter();
+  const router = useOrgRouter();
   const path = usePathname();
+  const orgHref = useOrgHref();
   const [phase, setPhase] = useState<Phase>("idle");
   const [index, setIndex] = useState(0);
   const [lang, setLang] = useState<Lang>("en");
@@ -109,7 +111,7 @@ export function TourProvider({
     if (phase !== "running" || !facts) return;
     const step = steps[index];
     if (!step) return;
-    if (path !== step.route) {
+    if (path !== orgHref(step.route)) {
       // Drop the old tooltip at once instead of leaving it on the wrong page while the next one loads.
       const previous = drv.current;
       drv.current = null;
@@ -205,7 +207,7 @@ export function TourProvider({
     return () => {
       cancelled = true;
     };
-  }, [phase, index, facts, steps, path, lang, router, close]);
+  }, [phase, index, facts, steps, path, lang, router, close, orgHref]);
 
   // Escape closes the tour (keeping the step, so it can be resumed) and focus goes back to where it was.
   useEffect(() => {

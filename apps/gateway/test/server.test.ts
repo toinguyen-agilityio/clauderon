@@ -138,6 +138,7 @@ describe("Gateway server over real HTTP and WebSockets", () => {
     const started = await startBatch(
       db,
       {
+        orgId: project.orgId!,
         flowId,
         flowSnapshot: { name: "x", nodes: [], edges: [] } as never,
         starter: ann,

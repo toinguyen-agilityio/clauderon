@@ -1,10 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { addAllowlistEntry, schema, signIn, sql, type Db, type Member } from "@clauderon/db";
+import { endMemberAccess, schema, signIn, sql, type Db, type Member } from "@clauderon/db";
 import { verifyGatewayTicket } from "@clauderon/protocol";
 import { FakeClock, createTestDatabase, type TestDatabase } from "@clauderon/testing";
-import { addToAllowlist, checkGoogleSignIn, type AccessDeps } from "../src/server/access";
-import type { AppDeps } from "../src/server/deps";
-import { removeMember, viewMembers } from "../src/server/members";
+import { checkGoogleSignIn, type AccessDeps } from "../src/server/access";
 import { clauderonAdapter } from "../src/server/auth-adapter";
 import { gatewayTicket } from "../src/server/gateway-ticket";
 
@@ -28,7 +26,6 @@ beforeEach(async () => {
 });
 
 async function member(email: string): Promise<Member> {
-  if (!operators.includes(email)) await addAllowlistEntry(db, "op@example.com", email, operators);
   const result = await signIn(db, { email, emailVerified: true, name: null, picture: null }, operators, clock.now());
   if (!result.ok) throw new Error("refused");
   return result.member;
@@ -46,13 +43,12 @@ async function signInWithCookie(email: string): Promise<string> {
 const cookies = (token: string) => (name: string) => (name === "authjs.session-token" ? token : undefined);
 
 describe("Google sign-in (T0-10)", () => {
-  it("an Operator email always gets in", async () => {
-    expect(await checkGoogleSignIn(deps, { email: "op@example.com", email_verified: true })).toEqual({ ok: true });
+  it("any verified Google account gets in: sign-in is open (ADR 0013)", async () => {
+    expect(await checkGoogleSignIn(deps, { email: "x@example.com", email_verified: true })).toEqual({ ok: true });
   });
 
-  it("an unverified or non-allowlisted email gets access denied and no Member", async () => {
+  it("an unverified email gets access denied and no Member", async () => {
     expect(await checkGoogleSignIn(deps, { email: "op@example.com", email_verified: false })).toEqual({ ok: false, email: "op@example.com" });
-    expect(await checkGoogleSignIn(deps, { email: "x@example.com", email_verified: true })).toEqual({ ok: false, email: "x@example.com" });
     expect(await checkGoogleSignIn(deps, undefined)).toEqual({ ok: false, email: null });
     expect(await db.select().from(schema.member)).toEqual([]);
   });
@@ -87,40 +83,15 @@ describe("Auth.js adapter", () => {
   });
 });
 
-// removeMember also removes a Machine, which needs the Gateway command seam.
-const app = () => ({ ...deps, command: async () => {} }) as unknown as AppDeps;
-
-describe("Members page (T0-12)", () => {
-  it("a non-Operator reads the team but cannot add or remove", async () => {
-    const ann = await member("ann@example.com");
-    expect(await viewMembers(app(), ann)).toMatchObject({ canManage: false });
-    expect(await addToAllowlist(deps, ann, "bob@example.com")).toBe("not-found");
-    expect(await removeMember(app(), ann, "ann@example.com")).toBe("not-found");
-  });
-
-  it("the Operator sees the list; add and remove write audit entries", async () => {
-    const op = await member("op@example.com");
-    expect(await addToAllowlist(deps, op, "bob@example.com")).toEqual({ ok: true, email: "bob@example.com" });
-    expect(await viewMembers(app(), op)).toMatchObject({
-      canManage: true,
-      rows: [expect.objectContaining({ email: "op@example.com", operator: true }), expect.objectContaining({ email: "bob@example.com", operator: false })],
-    });
-    expect(await removeMember(app(), op, "bob@example.com")).toEqual({ ok: true });
-    const actions = (await db.select().from(schema.auditEntry)).map((a) => a.action).sort();
-    expect(actions).toEqual(["allowlist.add", "allowlist.remove"]);
-  });
-});
-
-describe("Removing an email (T0-11)", () => {
+describe("Ending a Member's access (T0-11)", () => {
   it("ends its sessions: its next request gets 401 and the cookie is cleared", async () => {
-    const op = await member("op@example.com");
     const token = await signInWithCookie("ann@example.com");
 
     const before = await gatewayTicket(deps, cookies(token), "secret");
     expect(before.status).toBe(200);
     if (before.status === 200) expect(verifyGatewayTicket(before.ticket, clock.now(), "secret")).toEqual(expect.any(String));
 
-    await removeMember(app(), op, "ann@example.com");
+    await endMemberAccess(db, "ann@example.com", clock.now(), deps.publish);
     expect(revoked).toEqual(["ann@example.com"]);
     expect(await gatewayTicket(deps, cookies(token), "secret")).toEqual({ status: 401, clearCookies: true });
   });

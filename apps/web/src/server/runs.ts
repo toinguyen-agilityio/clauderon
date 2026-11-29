@@ -51,7 +51,7 @@ import {
   type RunFilters,
 } from "@clauderon/db";
 import { sortRows, type Sort } from "../components/sorting";
-import type { AppDeps, Viewer } from "./deps";
+import type { AppDeps, Viewer, OrgContext } from "./deps";
 import { refreshPullRequest } from "./projects";
 
 // The Run page and the Runs list (spec M1 §5).
@@ -70,13 +70,13 @@ export function parseRunFilters(params: { state?: string; flow?: string; machine
 }
 
 /** The Runs list (TRK-7): filters combine; newest first; paginated. */
-export async function viewRuns(deps: AppDeps, filters: RunFilters, page: number, size?: number, sort?: RunSort) {
+export async function viewRuns(deps: AppDeps, org: OrgContext, filters: RunFilters, page: number, size?: number, sort?: RunSort) {
   const [result, projects, flows, machines, counts] = await Promise.all([
-    listRuns(deps.db, filters, page, size, sort),
-    listProjects(deps.db),
-    listFlows(deps.db),
-    listMachines(deps.db),
-    runStateCounts(deps.db),
+    listRuns(deps.db, org.id, filters, page, size, sort),
+    listProjects(deps.db, org.id),
+    listFlows(deps.db, org.id),
+    listMachines(deps.db, org.id),
+    runStateCounts(deps.db, org.id),
   ]);
   const keyOf = ticketKeys(projects);
   const machineLabel = new Map(machines.map((p) => [p.id, p.name ?? `${p.owner.name ?? p.owner.email}'s Machine`]));
@@ -136,8 +136,8 @@ const pullRequestSortKeys = {
  * review. For a Project GitHub cannot read, the page
  * falls back to the pull requests its Runs recorded as open, and says so.
  */
-export async function viewPullRequests(deps: AppDeps, viewer: Viewer, query: PullRequestQuery) {
-  const [projects, fromRuns, machines, members] = await Promise.all([listProjects(deps.db), listPullRequests(deps.db), listMachines(deps.db), listMembers(deps.db)]);
+export async function viewPullRequests(deps: AppDeps, org: OrgContext, viewer: Viewer, query: PullRequestQuery) {
+  const [projects, fromRuns, machines, members] = await Promise.all([listProjects(deps.db, org.id), listPullRequests(deps.db, org.id), listMachines(deps.db, org.id), listMembers(deps.db)]);
   const fromGitHub = await Promise.all(
     projects.map(async (p) => {
       try {
@@ -236,12 +236,12 @@ export type CancelOutcome = { ok: true } | { ok: false; reason: "ended" } | "not
  * Cancel (RUN-8, MEM-2): any Member ends any Active Run as `cancelled` at
  * once; the Gateway then kills the running Attempt and frees the Slot.
  */
-export async function cancelRunAs(deps: AppDeps, viewer: Viewer, runId: string): Promise<CancelOutcome> {
-  const result = await cancelRun(deps.db, runId, viewer.email, deps.clock.now());
+export async function cancelRunAs(deps: AppDeps, org: OrgContext, viewer: Viewer, runId: string): Promise<CancelOutcome> {
+  const result = await cancelRun(deps.db, org.id, runId, viewer.email, deps.clock.now());
   if (!result.ok) return result.reason === "not-found" ? "not-found" : { ok: false, reason: "ended" };
   if (result.machineId) await deps.command({ type: "run.cancel", machineId: result.machineId, runId, attemptIds: result.cancelledAttemptIds });
   if (result.from === "waiting_for_human") await deps.command({ type: "needs.changed" });
-  await notifyStarter(deps, viewer, "cancelled", runId);
+  await notifyStarter(deps, org, viewer, "cancelled", runId);
   return { ok: true };
 }
 
@@ -254,7 +254,7 @@ const NOTIFY_OF_DECISION = { approve: "approved", reject: "rejected", answer: "a
  * Tells the Run's Starter that another Member acted on it (#198), through the
  * Gateway's sockets. The Starter's own actions are never notified.
  */
-async function notifyStarter(deps: AppDeps, viewer: Viewer, kind: MemberNotifyKind, runId: string, flowNodeId?: string): Promise<void> {
+async function notifyStarter(deps: AppDeps, org: OrgContext, viewer: Viewer, kind: MemberNotifyKind, runId: string, flowNodeId?: string): Promise<void> {
   const notice = await runNotice(deps.db, runId, null);
   if (!notice || normalizeEmail(notice.starterEmail) === normalizeEmail(viewer.email)) return;
   await deps.command({ type: "member.notify", memberEmail: notice.starterEmail, kind, runId, actorEmail: viewer.email, ...(flowNodeId ? { flowNodeId } : {}) });
@@ -267,8 +267,8 @@ export type RespondOutcome = { ok: true } | { ok: false; error: string } | "not-
  * request. The first response wins; a later one is told who answered. Then
  * the Gateway continues the Run, resumes the Grill session or frees the Slot.
  */
-export async function respondAs(deps: AppDeps, viewer: Viewer, requestId: string, action: HumanAction): Promise<RespondOutcome> {
-  const result = await respondToHuman(deps.db, requestId, viewer.email, action, deps.clock.now());
+export async function respondAs(deps: AppDeps, org: OrgContext, viewer: Viewer, requestId: string, action: HumanAction): Promise<RespondOutcome> {
+  const result = await respondToHuman(deps.db, org.id, requestId, viewer.email, action, deps.clock.now());
   if (!result.ok) {
     if (result.reason === "not-found") return "not-found";
     if (result.reason === "invalid") return { ok: false, error: result.error };
@@ -281,7 +281,7 @@ export async function respondAs(deps: AppDeps, viewer: Viewer, requestId: string
   }
   // The request left every open Needs you page, whatever the decision and even without a Machine.
   await deps.command({ type: "needs.changed" });
-  await notifyStarter(deps, viewer, NOTIFY_OF_DECISION[result.decision], result.runId, result.flowNodeId);
+  await notifyStarter(deps, org, viewer, NOTIFY_OF_DECISION[result.decision], result.runId, result.flowNodeId);
   return { ok: true };
 }
 
@@ -291,8 +291,8 @@ export type RetryOutcome = { ok: true } | { ok: false; error: string } | "not-fo
  * Retry from a Node (RUN-7, MEM-2): any Member, a Failed or Interrupted Run.
  * The Run joins the end of its Machine's queue; the Gateway schedules it.
  */
-export async function retryAs(deps: AppDeps, viewer: Viewer, runId: string, flowNodeId: string, note: string): Promise<RetryOutcome> {
-  const result = await retryRun(deps.db, runId, flowNodeId, note.slice(0, 4000), viewer.email, deps.clock.now());
+export async function retryAs(deps: AppDeps, org: OrgContext, viewer: Viewer, runId: string, flowNodeId: string, note: string): Promise<RetryOutcome> {
+  const result = await retryRun(deps.db, org.id, runId, flowNodeId, note.slice(0, 4000), viewer.email, deps.clock.now());
   if (!result.ok) {
     if (result.reason === "not-found") return "not-found";
     const errors = {
@@ -304,13 +304,13 @@ export async function retryAs(deps: AppDeps, viewer: Viewer, runId: string, flow
     return { ok: false, error: errors[result.reason] };
   }
   await deps.command({ type: "schedule", machineId: result.machineId });
-  await notifyStarter(deps, viewer, "retried", runId, flowNodeId);
+  await notifyStarter(deps, org, viewer, "retried", runId, flowNodeId);
   return { ok: true };
 }
 
 /** Needs you (RUN-5, spec M3 §3): every open request, oldest first, with how long it waited. */
-export async function viewNeedsYou(deps: AppDeps) {
-  const [rows, projects] = await Promise.all([openHumanRequests(deps.db), listProjects(deps.db)]);
+export async function viewNeedsYou(deps: AppDeps, org: OrgContext) {
+  const [rows, projects] = await Promise.all([openHumanRequests(deps.db, org.id), listProjects(deps.db, org.id)]);
   const keyOf = ticketKeys(projects);
   const now = deps.clock.now();
   return rows.map((r) => ({
@@ -336,23 +336,23 @@ export async function viewNeedsYou(deps: AppDeps) {
 export type NeedsYouItem = Awaited<ReturnType<typeof viewNeedsYou>>[number];
 
 /** The count beside Needs you in the navigation. */
-export function needsYouCount(deps: AppDeps): Promise<number> {
-  return countOpenHumanRequests(deps.db);
+export function needsYouCount(deps: AppDeps, org: OrgContext): Promise<number> {
+  return countOpenHumanRequests(deps.db, org.id);
 }
 
 /** The audit page (RUN-15, NFR-2): newest first, filtered by Member and action. */
-export async function viewAudit(deps: AppDeps, params: { member?: string; action?: string; page?: string }) {
+export async function viewAudit(deps: AppDeps, org: OrgContext, params: { member?: string; action?: string; page?: string }) {
   const filters: AuditFilters = { actorEmail: params.member || undefined, action: params.action || undefined };
   const page = Math.max(1, Number(params.page) || 1);
-  return { ...(await listAudit(deps.db, filters, page)), page, filters };
+  return { ...(await listAudit(deps.db, org.id, filters, page)), page, filters };
 }
 
 /** The Run page (TRK-1, TRK-2, spec M3 §8): Ticket, Flow, Starter, Machine, state, a Node timeline, rounds, history. */
-export async function viewRun(deps: AppDeps, runId: string) {
+export async function viewRun(deps: AppDeps, org: OrgContext, runId: string) {
   await refreshPullRequest(deps, runId);
-  const run = await getRunView(deps.db, runId);
+  const run = await getRunView(deps.db, org.id, runId);
   if (!run) return "not-found" as const;
-  const [projects, requests, history] = await Promise.all([listProjects(deps.db), humanRequestsOfRun(deps.db, runId), auditOfSubject(deps.db, "run", runId)]);
+  const [projects, requests, history] = await Promise.all([listProjects(deps.db, org.id), humanRequestsOfRun(deps.db, org.id, runId), auditOfSubject(deps.db, org.id, "run", runId)]);
   const keyOf = ticketKeys(projects);
   const ended = run.run.state !== "queued" && run.run.state !== "running" && run.run.state !== "waiting_for_human";
   const retryable = run.run.state === "failed" || run.run.state === "interrupted";
@@ -367,7 +367,7 @@ export async function viewRun(deps: AppDeps, runId: string) {
     await Promise.all(
       claudeNodes.map(async (id) => {
         // A deleted Flow leaves its Runs without one: no earlier Runs to compare.
-        const earlier = run.run.flowId ? await nodeAttemptHistory(deps.db, run.run.flowId, id, runId) : [];
+        const earlier = run.run.flowId ? await nodeAttemptHistory(deps.db, org.id, run.run.flowId, id, runId) : [];
         return [id, earlier.map((h) => historyEntry({ runId: h.runId, at: h.at, turns: (h.turns ?? []).map(withCalls) }))] as const;
       }),
     ),

@@ -1,6 +1,6 @@
 import { isActive, ticketKeys } from "@clauderon/core";
 import { getMachineOfMember, isOperator, listProjects, listPullRequests, listRuns, listTicketsWithRuns } from "@clauderon/db";
-import type { AppDeps, Viewer } from "./deps";
+import type { AppDeps, OrgContext, Viewer } from "./deps";
 import { startableFlows } from "./start";
 
 /** What the guided tour needs to know about the Member's setup: counts and ids only. */
@@ -16,14 +16,14 @@ export type TourFacts = {
 
 const MAX_TICKETS = 20;
 
-export async function tourFacts(deps: AppDeps, viewer: Viewer): Promise<TourFacts> {
+export async function tourFacts(deps: AppDeps, org: OrgContext, viewer: Viewer): Promise<TourFacts> {
   const [machine, projects, tickets, flows, runs, pulls] = await Promise.all([
     getMachineOfMember(deps.db, viewer.id),
-    listProjects(deps.db),
-    listTicketsWithRuns(deps.db),
-    startableFlows(deps),
-    listRuns(deps.db, {}, 1, 1),
-    listPullRequests(deps.db),
+    listProjects(deps.db, org.id),
+    listTicketsWithRuns(deps.db, org.id),
+    startableFlows(deps, org),
+    listRuns(deps.db, org.id, {}, 1, 1),
+    listPullRequests(deps.db, org.id),
   ]);
   const keyOf = ticketKeys(projects);
   const free = tickets.filter((t) => t.issueState !== "closed" && !t.runs.some((r) => isActive(r.state)));

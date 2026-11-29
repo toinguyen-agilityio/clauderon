@@ -1,19 +1,20 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useOrgHref } from "./org-link";
 import { usePathname } from "next/navigation";
 import { Icon } from "./icons";
 import { useNeedsYou } from "./needs-you-live";
 import { TakeTourButton } from "./tour/take-tour-button";
 import type { Area } from "./tour/steps";
 
-type Item = { href: string; label: string; icon: React.ReactNode; area: Area; badge?: number };
+type Item = { href: string; label: string; icon: React.ReactNode; area: Area | "settings"; badge?: number };
 type Group = { title: string; items: Item[] };
 
 /** `needsYou`: open requests across all Runs, shown beside Needs you (spec M3 §3). */
 export function SideNav({ needsYou: initial }: { needsYou: number }) {
   const needsYou = useNeedsYou(initial);
   const path = usePathname();
+  const orgHref = useOrgHref();
   const groups: Group[] = [
     {
       title: "Work",
@@ -30,10 +31,16 @@ export function SideNav({ needsYou: initial }: { needsYou: number }) {
         { href: "/flows", area: "flows", label: "Flows", icon: Icon.flows },
         { href: "/machines", area: "machines", label: "Machines", icon: Icon.host },
         { href: "/projects", area: "projects", label: "Project Settings", icon: Icon.projects },
-        { href: "/members", area: "members", label: "Members", icon: Icon.allowlist },
       ],
     },
-    { title: "Insight", items: [{ href: "/audit", area: "audit", label: "Audit log", icon: Icon.audit }] },
+    {
+      title: "Organization",
+      items: [
+        { href: "/members", area: "members", label: "Members", icon: Icon.allowlist },
+        { href: "/settings", area: "settings", label: "Settings", icon: Icon.settings },
+        { href: "/audit", area: "audit", label: "Audit log", icon: Icon.audit },
+      ],
+    },
   ];
 
   return (
@@ -45,7 +52,7 @@ export function SideNav({ needsYou: initial }: { needsYou: number }) {
           </div>
           {group.items.map((item) => (
             <div key={item.href} className="nav-row">
-              <Link href={item.href} title={item.label} data-tour-nav={item.area} className={path.startsWith(item.href) ? "on" : ""} aria-current={path.startsWith(item.href) ? "page" : undefined}>
+              <Link href={item.href} title={item.label} data-tour-nav={item.area} className={path.startsWith(orgHref(item.href)) ? "on" : ""} aria-current={path.startsWith(orgHref(item.href)) ? "page" : undefined}>
                 {item.icon}
                 <span className="lbl">{item.label}</span>
                 {item.badge ? (
@@ -56,7 +63,7 @@ export function SideNav({ needsYou: initial }: { needsYou: number }) {
               </Link>
             </div>
           ))}
-          {group.title === "Insight" ? <TakeTourButton /> : null}
+          {group.title === "Organization" ? <TakeTourButton /> : null}
         </div>
       ))}
     </nav>

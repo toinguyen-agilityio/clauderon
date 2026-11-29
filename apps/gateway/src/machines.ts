@@ -1,4 +1,4 @@
-import { applyMachineDoctor, applyMachineLogins, listProjects, type Db, type GatewayCommand } from "@clauderon/db";
+import { applyMachineDoctor, applyMachineLogins, listAllProjects, type Db, type GatewayCommand } from "@clauderon/db";
 import type { Payload } from "@clauderon/protocol";
 import type { MachineLinks } from "./machine-link";
 import type { LiveHub } from "./live-hub";
@@ -48,7 +48,7 @@ export class MachineService {
 
   async logins(logins: Payload<"machine.logins">, machineId: string): Promise<void> {
     // Only the Projects' repositories are kept (spec M1 §2.4).
-    const projects = new Set((await listProjects(this.opts.db)).map((p) => `${p.owner}/${p.repo}`.toLowerCase()));
+    const projects = new Set((await listAllProjects(this.opts.db)).map((p) => `${p.owner}/${p.repo}`.toLowerCase()));
     const machine = await applyMachineLogins(this.opts.db, {
       machineId,
       ...logins,

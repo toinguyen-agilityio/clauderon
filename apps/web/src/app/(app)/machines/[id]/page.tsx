@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../../../../components/org-link";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { isLegacyAgentVersion } from "@clauderon/protocol";
@@ -6,7 +6,7 @@ import { ago } from "../../../../components/format";
 import { Icon } from "../../../../components/icons";
 import { agentManifest, installCommandPs1, installCommandSh } from "../../../../server/agent-install";
 import { viewMachine } from "../../../../server/machines";
-import { deps, pageWebUrl, requireMember } from "../../../../server/runtime";
+import { deps, pageWebUrl, requireOrg } from "../../../../server/runtime";
 import { AutoRefresh } from "../auto-refresh";
 import { CmdBox } from "../cmd-box";
 import { DoctorCard } from "../doctor-card";
@@ -36,8 +36,8 @@ const loginChip = (ok: boolean, label: string) =>
 
 export default async function MachinePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const member = await requireMember();
-  const view = await viewMachine(deps(), member, id);
+  const { member, org } = await requireOrg();
+  const view = await viewMachine(deps(org.id), org, member, id);
   if (view === "not-found") notFound();
   const { machine, canRemove } = view;
   const now = new Date();

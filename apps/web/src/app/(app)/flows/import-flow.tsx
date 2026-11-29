@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useOrgRouter } from "../../../components/org-link";
 import { useRef, useState } from "react";
 import { FLOW_FILE_MAX_BYTES } from "@clauderon/core";
 import { closeOnBackdrop } from "../../../components/dialog";
@@ -9,7 +9,7 @@ import { importFlowAction } from "./actions";
 
 /** Import a Flow from a file (issue #98): a button on the Flows page that opens a small dialog. */
 export function ImportFlow() {
-  const router = useRouter();
+  const router = useOrgRouter();
   const ref = useRef<HTMLDialogElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);

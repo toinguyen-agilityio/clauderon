@@ -14,7 +14,7 @@ import {
   type Db,
 } from "@clauderon/db";
 import type { Payload } from "@clauderon/protocol";
-import { createTestDatabase, machineRow, memberRow, projectRow, startSampleBatch, ticketRow, type FakeAgent, type TestDatabase } from "@clauderon/testing";
+import { createTestDatabase, machineRow, memberRow, orgRow, projectRow, startSampleBatch, ticketRow, type FakeAgent, type TestDatabase } from "@clauderon/testing";
 import { restartGateway, startGateway } from "./harness";
 
 const TOKEN = "ann-machine-token";
@@ -24,6 +24,8 @@ const TOKEN = "ann-machine-token";
 
 let test: TestDatabase;
 let db: Db;
+/** The Organization the fixtures put Projects in. */
+const acme = () => orgRow(db).then((o) => o.id);
 
 beforeAll(async () => {
   test = await createTestDatabase();
@@ -123,7 +125,7 @@ async function nodeStates(runId: string): Promise<Record<string, string>> {
 }
 
 async function openRequest(runId: string) {
-  const open = (await openHumanRequests(db)).filter((r) => r.runId === runId);
+  const open = (await openHumanRequests(db, await acme())).filter((r) => r.runId === runId);
   expect(open).toHaveLength(1);
   return open[0]!;
 }
@@ -144,7 +146,7 @@ describe("Human Nodes on the Gateway (spec M3 §2)", () => {
     });
 
     const grill = await openRequest(runId!);
-    expect(await respondToHuman(db, grill.request.id, ann.email, { decision: "answer", answers: { q1: "Use the ledger" } }, new Date())).toMatchObject({ ok: true });
+    expect(await respondToHuman(db, await acme(), grill.request.id, ann.email, { decision: "answer", answers: { q1: "Use the ledger" } }, new Date())).toMatchObject({ ok: true });
     await gateway.engine.resume(runId!);
     await flush();
 
@@ -152,7 +154,7 @@ describe("Human Nodes on the Gateway (spec M3 §2)", () => {
     expect(await nodeStates(runId!)).toMatchObject({ "Grill a plan": "succeeded", "Approve a plan": "waiting_for_human" });
     const approvePlan = await openRequest(runId!);
     expect(approvePlan.request.questions).toEqual({ input: { name: "plan", type: "plan", value: "1. Fix totals" } });
-    await respondToHuman(db, approvePlan.request.id, bo.email, { decision: "approve" }, new Date());
+    await respondToHuman(db, await acme(), approvePlan.request.id, bo.email, { decision: "approve" }, new Date());
     await gateway.engine.resume(runId!);
     await flush();
 
@@ -165,7 +167,7 @@ describe("Human Nodes on the Gateway (spec M3 §2)", () => {
     });
     const approvePr = await openRequest(runId!);
     expect(approvePr.request.questions).toMatchObject({ input: { type: "pull-request", value: { number: 77 } } });
-    await respondToHuman(db, approvePr.request.id, ann.email, { decision: "approve" }, new Date());
+    await respondToHuman(db, await acme(), approvePr.request.id, ann.email, { decision: "approve" }, new Date());
     await gateway.engine.resume(runId!);
     await flush();
     expect(await getRun(db, runId!)).toMatchObject({ state: "succeeded", pullRequestNumber: 77 });
@@ -177,7 +179,7 @@ describe("Human Nodes on the Gateway (spec M3 §2)", () => {
     scriptPlanAndDeliver(agent);
     const [runId] = await start();
     const plan = await openRequest(runId!);
-    await respondToHuman(db, plan.request.id, ann.email, { decision: "reject", feedback: "No." }, new Date());
+    await respondToHuman(db, await acme(), plan.request.id, ann.email, { decision: "reject", feedback: "No." }, new Date());
     expect(await nodeStates(runId!)).toMatchObject({ "Grill a plan": "succeeded", "Approve a plan": "failed", "Code a change": "not reached" });
   });
 
@@ -187,7 +189,7 @@ describe("Human Nodes on the Gateway (spec M3 §2)", () => {
     const [first, second] = await start([0, 1]);
 
     const approve = await openRequest(first!);
-    expect(await respondToHuman(db, approve.request.id, ann.email, { decision: "approve" }, new Date())).toMatchObject({ ok: true, decision: "approve" });
+    expect(await respondToHuman(db, await acme(), approve.request.id, ann.email, { decision: "approve" }, new Date())).toMatchObject({ ok: true, decision: "approve" });
     await gateway.engine.resume(first!);
     await flush();
     const attempts = await attemptsOfRun(db, first!);
@@ -200,10 +202,10 @@ describe("Human Nodes on the Gateway (spec M3 §2)", () => {
     expect(agent.of("node.run").find((r) => r.runId === first && r.prompt?.includes("## plan"))!.prompt).toContain("1. Fix totals");
 
     const reject = await openRequest(second!);
-    expect(await respondToHuman(db, reject.request.id, ann.email, { decision: "reject", feedback: "   " }, new Date())).toMatchObject({ ok: false, reason: "invalid" });
-    expect(await respondToHuman(db, reject.request.id, ann.email, { decision: "reject", feedback: "Split the change in two." }, new Date())).toMatchObject({ ok: true });
+    expect(await respondToHuman(db, await acme(), reject.request.id, ann.email, { decision: "reject", feedback: "   " }, new Date())).toMatchObject({ ok: false, reason: "invalid" });
+    expect(await respondToHuman(db, await acme(), reject.request.id, ann.email, { decision: "reject", feedback: "Split the change in two." }, new Date())).toMatchObject({ ok: true });
     expect(await getRun(db, second!)).toMatchObject({ state: "failed", failureReason: "Rejected at “Approve a plan”: Split the change in two." });
-    const [request] = await humanRequestsOfRun(db, second!);
+    const [request] = await humanRequestsOfRun(db, await acme(), second!);
     expect(request).toMatchObject({ respondedByEmail: "ann@example.com", response: { decision: "reject", feedback: "Split the change in two." } });
   });
 
@@ -225,13 +227,13 @@ describe("Human Nodes on the Gateway (spec M3 §2)", () => {
 
     const round1 = await openRequest(runId!);
     expect(round1.request).toMatchObject({ kind: "grill", round: 1, questions: [{ id: "q1", text: "Question 1?" }] });
-    await respondToHuman(db, round1.request.id, ann.email, { decision: "answer", answers: { q1: "Answer one" } }, new Date());
+    await respondToHuman(db, await acme(), round1.request.id, ann.email, { decision: "answer", answers: { q1: "Answer one" } }, new Date());
     await gateway.engine.resume(runId!);
     await flush();
 
     const round2 = await openRequest(runId!);
     expect(round2.request).toMatchObject({ round: 2, attemptId: round1.request.attemptId });
-    await respondToHuman(db, round2.request.id, bo.email, { decision: "answer", answers: { q2: "Answer two" } }, new Date());
+    await respondToHuman(db, await acme(), round2.request.id, bo.email, { decision: "answer", answers: { q2: "Answer two" } }, new Date());
     await gateway.engine.resume(runId!);
     // A repeated command never runs a round twice.
     await gateway.engine.resume(runId!);
@@ -245,7 +247,7 @@ describe("Human Nodes on the Gateway (spec M3 §2)", () => {
     expect(grillRuns[2]).toMatchObject({ resumeSessionId: "sess-grill" });
     expect(grillRuns[2]!.prompt).toContain("Answer two");
 
-    const rounds = await humanRequestsOfRun(db, runId!);
+    const rounds = await humanRequestsOfRun(db, await acme(), runId!);
     const grillRounds = rounds.filter((r) => r.kind === "grill");
     expect(grillRounds.map((r) => [r.round, r.respondedByEmail, r.response])).toEqual([
       [1, "ann@example.com", { decision: "answer", answers: { q1: "Answer one" } }],
@@ -265,7 +267,7 @@ describe("Human Nodes on the Gateway (spec M3 §2)", () => {
       a.send("node.result", { attemptId: run.attemptId, exitCode: 1, error: "Claude session sess-grill could not be resumed: No conversation found" }),
     );
     const round = await openRequest(runId!);
-    await respondToHuman(db, round.request.id, ann.email, { decision: "answer", answers: { q1: "x" } }, new Date());
+    await respondToHuman(db, await acme(), round.request.id, ann.email, { decision: "answer", answers: { q1: "x" } }, new Date());
     await gateway.engine.resume(runId!);
     await flush();
     expect(await getRun(db, runId!)).toMatchObject({ state: "failed", failureReason: "Claude session sess-grill could not be resumed: No conversation found" });
@@ -283,7 +285,7 @@ describe("Turn limit (#218)", () => {
     const waiting = await openRequest(runId!);
     expect(waiting.request).toMatchObject({ kind: "turns", round: 1, questions: { turns: DEFAULT_MAX_TURNS } });
     expect(await getRun(db, runId!)).toMatchObject({ state: "waiting_for_human" });
-    expect(await respondToHuman(db, waiting.request.id, ann.email, { decision: "approve" }, new Date())).toMatchObject({ ok: true });
+    expect(await respondToHuman(db, await acme(), waiting.request.id, ann.email, { decision: "approve" }, new Date())).toMatchObject({ ok: true });
     await gateway.engine.resume(runId!);
     await gateway.engine.resume(runId!);
     await flush();
@@ -302,7 +304,7 @@ describe("Turn limit (#218)", () => {
     scriptTurnLimit(agent);
     const [runId] = await start([0], "basic-ticket-delivery");
     const waiting = await openRequest(runId!);
-    expect(await respondToHuman(db, waiting.request.id, ann.email, { decision: "reject", feedback: "" }, new Date())).toMatchObject({ ok: true, decision: "reject" });
+    expect(await respondToHuman(db, await acme(), waiting.request.id, ann.email, { decision: "reject", feedback: "" }, new Date())).toMatchObject({ ok: true, decision: "reject" });
     expect(await getRun(db, runId!)).toMatchObject({ state: "failed", failureReason: `Stopped at the turn limit (${DEFAULT_MAX_TURNS} turns) at “Code a change”` });
     const attempts = await attemptsOfRun(db, runId!);
     expect(attempts.find((a) => a.id === waiting.request.attemptId)).toMatchObject({ state: "failed", error: `Stopped at the turn limit (${DEFAULT_MAX_TURNS} turns)` });
@@ -325,7 +327,7 @@ describe("Retry resumes the failed session (#218)", () => {
     const snapshot = (await getRun(db, runId!))!.flowSnapshot as FlowSnapshot;
     const code = snapshot.nodes.find((n) => n.name === "Code a change")!.id;
     const before = ctx.agent.of("node.run").length;
-    expect(await retryRun(db, runId!, code, "Try again.", ctx.ann.email, new Date())).toMatchObject({ ok: true });
+    expect(await retryRun(db, await acme(), runId!, code, "Try again.", ctx.ann.email, new Date())).toMatchObject({ ok: true });
     await ctx.gateway.engine.schedule(ctx.machine.id);
     await ctx.flush();
     const runs = ctx.agent.of("node.run").slice(before).filter((r) => r.kind === "agent");
@@ -365,15 +367,15 @@ describe("Retry on the Gateway (spec M3 §4)", () => {
     const { ann, bo, gateway, agent, flush, start, machine } = await setup(1, 1);
     scriptPlanAndDeliver(agent, { testExits: [0, 1] });
     const [runId] = await start();
-    const respond = async (action: Parameters<typeof respondToHuman>[3]) => {
+    const respond = async (action: Parameters<typeof respondToHuman>[4]) => {
       const r = await openRequest(runId!);
-      expect(await respondToHuman(db, r.request.id, bo.email, action, new Date())).toMatchObject({ ok: true });
+      expect(await respondToHuman(db, await acme(), r.request.id, bo.email, action, new Date())).toMatchObject({ ok: true });
       await gateway.engine.resume(runId!);
       await flush();
     };
     const retry = async (node: string, note = "") => {
       const snapshot = (await getRun(db, runId!))!.flowSnapshot as FlowSnapshot;
-      const result = await retryRun(db, runId!, snapshot.nodes.find((n) => n.name === node)!.id, note, ann.email, new Date());
+      const result = await retryRun(db, await acme(), runId!, snapshot.nodes.find((n) => n.name === node)!.id, note, ann.email, new Date());
       expect(result).toMatchObject({ ok: true });
       expect((await getRun(db, runId!))!.state).toBe("queued");
       await gateway.engine.schedule(machine.id);
@@ -426,7 +428,7 @@ describe("Retry on the Gateway (spec M3 §4)", () => {
     scriptPlanAndDeliver(agent);
     const [a] = await start([0]);
     const reject = await openRequest(a!);
-    await respondToHuman(db, reject.request.id, ann.email, { decision: "reject", feedback: "No." }, new Date());
+    await respondToHuman(db, await acme(), reject.request.id, ann.email, { decision: "reject", feedback: "No." }, new Date());
     await gateway.engine.schedule(machine.id);
     await flush();
     // B started in the freed Slot and waits; C queues behind it.
@@ -435,9 +437,9 @@ describe("Retry on the Gateway (spec M3 §4)", () => {
     expect((await getRun(db, c!))!.state).toBe("queued");
 
     const snapshot = (await getRun(db, a!))!.flowSnapshot as FlowSnapshot;
-    await retryRun(db, a!, snapshot.nodes.find((n) => n.name === "Approve a plan")!.id, "", ann.email, new Date(Date.now() + 1000));
+    await retryRun(db, await acme(), a!, snapshot.nodes.find((n) => n.name === "Approve a plan")!.id, "", ann.email, new Date(Date.now() + 1000));
     // Free B's Slot: C, queued earlier, goes first.
-    const cancelled = await cancelRun(db, b!, ann.email, new Date());
+    const cancelled = await cancelRun(db, await acme(), b!, ann.email, new Date());
     if (!cancelled.ok) throw new Error("cancel failed");
     await gateway.engine.cancelled({ machineId: machine.id, runId: b!, attemptIds: cancelled.cancelledAttemptIds });
     await flush();
@@ -450,14 +452,14 @@ describe("Retry on the Gateway (spec M3 §4)", () => {
     scriptPlanAndDeliver(agent);
     const [runId] = await start();
     const request = await openRequest(runId!);
-    await respondToHuman(db, request.request.id, ann.email, { decision: "reject", feedback: "No." }, new Date());
+    await respondToHuman(db, await acme(), request.request.id, ann.email, { decision: "reject", feedback: "No." }, new Date());
 
     const snapshot = (await getRun(db, runId!))!.flowSnapshot as FlowSnapshot;
     const nodeOf = (name: string) => snapshot.nodes.find((n) => n.name === name)!.id;
     // Code a change comes after the rejected Approve a plan: retrying it would skip the approval.
-    expect(await retryRun(db, runId!, nodeOf("Code a change"), "", ann.email, new Date())).toEqual({ ok: false, reason: "after-failure" });
+    expect(await retryRun(db, await acme(), runId!, nodeOf("Code a change"), "", ann.email, new Date())).toEqual({ ok: false, reason: "after-failure" });
     expect((await getRun(db, runId!))!.state).toBe("failed");
-    expect(await retryRun(db, runId!, nodeOf("Approve a plan"), "", ann.email, new Date())).toMatchObject({ ok: true });
+    expect(await retryRun(db, await acme(), runId!, nodeOf("Approve a plan"), "", ann.email, new Date())).toMatchObject({ ok: true });
   });
 });
 
@@ -611,14 +613,14 @@ describe("Needs you updates live (#197)", () => {
     expect(needsChanged).toHaveBeenCalledTimes(1);
 
     const grill = await openRequest(runId!);
-    await respondToHuman(db, grill.request.id, ann.email, { decision: "answer", answers: { q1: "Use the ledger" } }, new Date());
+    await respondToHuman(db, await acme(), grill.request.id, ann.email, { decision: "answer", answers: { q1: "Use the ledger" } }, new Date());
     await gateway.engine.resume(runId!);
     await flush();
     // The plan reached Approve a plan.
     expect(needsChanged).toHaveBeenCalledTimes(2);
 
     const approve = await openRequest(runId!);
-    await respondToHuman(db, approve.request.id, ann.email, { decision: "approve" }, new Date());
+    await respondToHuman(db, await acme(), approve.request.id, ann.email, { decision: "approve" }, new Date());
     runChanged.mockClear();
     await gateway.engine.resume(runId!);
     await flush();
@@ -668,9 +670,9 @@ describe("Starter notifications (#198)", () => {
     const notify = vi.spyOn(gateway.hub, "notifyMember");
     scriptPlanAndDeliver(agent, { grillRounds: 1 });
     const [runId] = await start();
-    const answer = async (action: Parameters<typeof respondToHuman>[3]) => {
+    const answer = async (action: Parameters<typeof respondToHuman>[4]) => {
       const r = await openRequest(runId!);
-      await respondToHuman(db, r.request.id, bo.email, action, new Date());
+      await respondToHuman(db, await acme(), r.request.id, bo.email, action, new Date());
       await gateway.engine.resume(runId!);
       await flush();
     };

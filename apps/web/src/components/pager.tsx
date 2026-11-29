@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import Link, { useOrgRouter } from "./org-link";
+import { usePathname, useSearchParams } from "next/navigation";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from "./paging";
 
 /**
@@ -11,7 +11,7 @@ import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from "./paging";
 export function Pager({ page, size, total, prev = "Previous", next = "Next" }: { page: number; size: number; total: number; prev?: string; next?: string }) {
   const path = usePathname();
   const params = useSearchParams();
-  const router = useRouter();
+  const router = useOrgRouter();
   const last = Math.max(1, Math.ceil(total / size));
   const href = (change: { page?: number; size?: number }) => {
     const query = new URLSearchParams(params);

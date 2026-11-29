@@ -2,7 +2,7 @@ import { sortRows, type Sort } from "../components/sorting";
 import { isActive, ticketKeys, ticketStatus, type PullRequestState, type TicketStatus } from "@clauderon/core";
 import { listProjects, listTicketsWithRuns } from "@clauderon/db";
 import { pageOf, type Paging } from "../components/paging";
-import type { AppDeps } from "./deps";
+import type { AppDeps, OrgContext } from "./deps";
 
 export type TicketFilters = {
   projectId?: string;
@@ -53,8 +53,8 @@ const ticketSortKeys = {
   latest: (t: TicketRow) => t.latestRun?.state,
 };
 
-export async function viewTickets(deps: AppDeps, filters: TicketFilters, paging?: Paging, sort?: Sort) {
-  const [projects, tickets] = await Promise.all([listProjects(deps.db), listTicketsWithRuns(deps.db)]);
+export async function viewTickets(deps: AppDeps, org: OrgContext, filters: TicketFilters, paging?: Paging, sort?: Sort) {
+  const [projects, tickets] = await Promise.all([listProjects(deps.db, org.id), listTicketsWithRuns(deps.db, org.id)]);
   const keyOf = ticketKeys(projects);
   const q = filters.q?.trim().toLowerCase() ?? "";
 

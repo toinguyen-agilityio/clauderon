@@ -11,26 +11,33 @@ import { needsYouAction, tourFactsAction } from "./actions";
 import { TourProvider } from "../../components/tour/tour-provider";
 import { isOperator } from "@clauderon/db";
 import { MobileShell } from "../../components/mobile-shell";
+import { OrgSwitcher } from "../../components/org-switcher";
+import { viewSwitcher } from "../../server/orgs";
+import { OrgProvider } from "../../components/org-link";
 import { SideNav } from "../../components/side-nav";
 import { parseCollapsed, SIDEBAR_COOKIE } from "../../components/sidebar-state";
 import { needsYouCount } from "../../server/runs";
-import { deps, gatewayUrl, requireMember } from "../../server/runtime";
+import { deps, gatewayUrl, requireOrg } from "../../server/runtime";
 import { appVersion } from "../../server/version";
 
 /** The signed-in shell of the prototype: left rail, work area on the right. */
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const member = await requireMember();
-  const needsYou = await needsYouCount(deps());
+  const { member, org } = await requireOrg();
+  const [needsYou, switcher] = await Promise.all([needsYouCount(deps(org.id), org), viewSwitcher(deps(org.id), member)]);
   const collapsed = parseCollapsed((await cookies()).get(SIDEBAR_COOKIE)?.value);
 
   return (
+    <OrgProvider slug={org.slug}>
     <ShellSocketProvider gatewayUrl={gatewayUrl()}>
     <NotificationsProvider>
-    <TourProvider isOperator={isOperator(member.email, deps().operators)} loadFacts={tourFactsAction}>
+    <TourProvider isOperator={isOperator(member.email, deps(org.id).operators)} loadFacts={tourFactsAction}>
     <div className="shell">
       <NeedsYouProvider initial={needsYou} load={needsYouAction}>
       <MobileShell needsYou={needsYou} collapsed={collapsed}>
         <Brand />
+        <div className="side-org">
+          <OrgSwitcher current={org} orgs={switcher.orgs} invitations={switcher.invitations} />
+        </div>
         <SideNav needsYou={needsYou} />
         <div className="side-foot">
           <div className="me">
@@ -68,5 +75,6 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     </TourProvider>
     </NotificationsProvider>
     </ShellSocketProvider>
+    </OrgProvider>
   );
 }

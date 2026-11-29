@@ -1,58 +1,47 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { notFound } from "next/navigation";
+import { ORG_ROLES, type OrgRole } from "@clauderon/core";
 import type { ConfirmState } from "../../../components/confirm";
-import { addToAllowlist } from "../../../server/access";
-import { removeMachine } from "../../../server/machines";
-import { removeMember } from "../../../server/members";
-import { deps, requireMember } from "../../../server/runtime";
+import { copyInviteLink, inviteSomeone, removeSomeone, revokeInvitation, setRole, type InviteOutcome } from "../../../server/orgs";
+import { pageWebUrl, requireOrg, revalidateOrg } from "../../../server/runtime";
 
-export type FormState = { error: string | null };
+// The Members page (ADR 0013): Invitations, Roles, removing Members.
 
-const ADD_ERRORS = {
-  "invalid-email": "Enter a full email address, like name@example.com.",
-  duplicate: "That email is already on the team.",
-} as const;
+const roleOf = (value: FormDataEntryValue | null): OrgRole => (ORG_ROLES.includes(value as OrgRole) ? (value as OrgRole) : "member");
 
-const refresh = () => {
-  revalidatePath("/members");
-  revalidatePath("/machines", "layout");
-};
+export type InviteState = { result: InviteOutcome | null };
 
-const runsOf = (machineId: string) => `/runs?machine=${machineId}`;
-
-export async function addEmail(_state: FormState, form: FormData): Promise<FormState> {
-  const actor = await requireMember();
-  const result = await addToAllowlist(deps(), actor, String(form.get("email") ?? ""));
-  if (result === "not-found") notFound();
-  refresh();
-  return { error: result.ok ? null : ADD_ERRORS[result.reason] };
+export async function inviteAction(_state: InviteState, form: FormData): Promise<InviteState> {
+  const { member, org, deps } = await requireOrg();
+  const result = await inviteSomeone(deps, org, member, await pageWebUrl(), String(form.get("email") ?? ""), roleOf(form.get("role")));
+  if (result.ok) await revalidateOrg("/members");
+  return { result };
 }
 
-export async function removeMemberAction(_state: ConfirmState, form: FormData): Promise<ConfirmState> {
-  const actor = await requireMember();
-  const result = await removeMember(deps(), actor, String(form.get("email") ?? ""));
-  if (result === "not-found") notFound();
-  refresh();
-  if (result.ok) return { error: null, done: true };
-  if (result.reason === "active-runs") {
-    const n = result.activeRuns;
-    return {
-      error: `Their Machine still has ${n} Active ${n === 1 ? "Run" : "Runs"}. Cancel ${n === 1 ? "it" : "them"} or wait until ${n === 1 ? "it ends" : "they end"}, then remove again.`,
-      runsHref: runsOf(result.machineId),
-    };
-  }
-  return { error: result.reason === "operator" ? "Owner emails come from configuration and cannot be removed." : "That email is no longer on the team." };
+/** A fresh link for an Invitation; copying makes the earlier link stop working. */
+export async function copyLinkAction(inviteId: string): Promise<{ ok: true; link: string } | { ok: false; error: string }> {
+  const { member, org, deps } = await requireOrg();
+  return copyInviteLink(deps, org, member, await pageWebUrl(), inviteId);
 }
 
-export async function removeMachineAction(_state: ConfirmState, form: FormData): Promise<ConfirmState> {
-  const actor = await requireMember();
-  const machineId = String(form.get("machineId") ?? "");
-  const result = await removeMachine(deps(), actor, machineId);
-  if (result === "not-found") notFound();
-  refresh();
-  return result.ok
-    ? { error: null, done: true }
-    : { error: "The Machine still has Active Runs. Cancel them or wait until they end, then remove again.", runsHref: runsOf(machineId) };
+export async function revokeAction(_state: ConfirmState, form: FormData): Promise<ConfirmState> {
+  const { member, org, deps } = await requireOrg();
+  await revokeInvitation(deps, org, member, String(form.get("inviteId") ?? ""));
+  await revalidateOrg("/members");
+  return { error: null, done: true };
+}
+
+export async function roleAction(memberId: string, role: string): Promise<{ error: string | null }> {
+  const { member, org, deps } = await requireOrg();
+  const result = await setRole(deps, org, member, memberId, roleOf(role));
+  await revalidateOrg("/members");
+  return { error: result.ok ? null : result.error };
+}
+
+export async function removeAction(_state: ConfirmState, form: FormData): Promise<ConfirmState> {
+  const { member, org, deps } = await requireOrg();
+  const memberId = String(form.get("memberId") ?? "");
+  const result = await removeSomeone(deps, org, member, memberId);
+  await revalidateOrg("/members");
+  return result.ok ? { error: null, done: true } : { error: result.error, runsHref: `/runs` };
 }

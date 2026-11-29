@@ -16,10 +16,10 @@ export default async function AccessDeniedPage() {
           <p>
             {email ? (
               <>
-                <b>{email}</b> is not on this app&apos;s allowlist, or Google has not verified it.
+                Google has not verified <b>{email}</b>. Verify it with Google, then sign in again.
               </>
             ) : (
-              "This Google account is not on this app's allowlist."
+              "Google has not verified this account's email."
             )}{" "}
             Ask whoever runs Clauderon to add your email, then sign in again.
           </p>

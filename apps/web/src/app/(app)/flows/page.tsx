@@ -2,7 +2,7 @@ import { SEEDED_BY } from "@clauderon/db";
 import { ago, formatTime } from "../../../components/format";
 import { flowBuildAvailability, viewFlows, type FlowView } from "../../../server/flows";
 import { viewLibrary } from "../../../server/library";
-import { deps, requireMember } from "../../../server/runtime";
+import { deps, requireOrg } from "../../../server/runtime";
 import { BuildFlow } from "./build-flow";
 import { FlowsList } from "./flows-list";
 import { ImportFlow } from "./import-flow";
@@ -13,8 +13,8 @@ import type { FlowRowView } from "./flows-view";
 export const dynamic = "force-dynamic";
 
 export default async function FlowsPage() {
-  const member = await requireMember();
-  const [{ samples, flows }, nodes, buildable] = await Promise.all([viewFlows(deps()), viewLibrary(deps()), flowBuildAvailability(deps(), member)]);
+  const { member, org } = await requireOrg();
+  const [{ samples, flows }, nodes, buildable] = await Promise.all([viewFlows(deps(org.id), org), viewLibrary(deps(org.id), org), flowBuildAvailability(deps(org.id), org, member)]);
   const now = new Date();
   // Only what the list needs, in a shape that can cross to the client (no Dates). Your own Flows come first.
   const row = (f: FlowView): FlowRowView => ({

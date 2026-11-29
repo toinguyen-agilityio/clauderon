@@ -1,9 +1,9 @@
-import Link from "next/link";
+import Link from "../../../../../components/org-link";
 import { notFound } from "next/navigation";
 import { ago, formatTime } from "../../../../../components/format";
 import { Tabs } from "../../../../../components/tabs";
 import { viewFlowHistory } from "../../../../../server/flows";
-import { deps, requireMember } from "../../../../../server/runtime";
+import { deps, requireOrg } from "../../../../../server/runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -12,9 +12,9 @@ const SHOWN = 3;
 
 /** The History tab of a Flow (issue #181): every change, newest first, as a revision log. It also opens for a deleted Flow. */
 export default async function FlowHistoryPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireMember();
+  const { org } = await requireOrg();
   const { id } = await params;
-  const view = /^[0-9a-f-]{36}$/i.test(id) ? await viewFlowHistory(deps(), id) : null;
+  const view = /^[0-9a-f-]{36}$/i.test(id) ? await viewFlowHistory(deps(org.id), org, id) : null;
   if (!view) notFound();
   const now = new Date();
   const seqOf = new Map(view.entries.map((e) => [e.id, e.seq]));

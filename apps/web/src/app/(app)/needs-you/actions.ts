@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import type { HumanAction } from "@clauderon/db";
 import { answersFromForm } from "../../../server/grill-answers";
 import { respondAs } from "../../../server/runs";
-import { deps, requireMember } from "../../../server/runtime";
+import { deps, requireOrg, revalidateOrg } from "../../../server/runtime";
 
 export type RespondFormState = { error: string | null; done: boolean };
 
@@ -14,7 +14,7 @@ export type RespondFormState = { error: string | null; done: boolean };
  * page: any Member. Grill answers arrive as `answer:<id>` and `other:<id>` fields.
  */
 export async function respondAction(_state: RespondFormState, form: FormData): Promise<RespondFormState> {
-  const member = await requireMember();
+  const { member, org } = await requireOrg();
   const requestId = String(form.get("requestId") ?? "");
   const runId = String(form.get("runId") ?? "");
   const decision = String(form.get("decision") ?? "");
@@ -24,10 +24,10 @@ export async function respondAction(_state: RespondFormState, form: FormData): P
   else if (decision === "answer") action = { decision: "answer", answers: answersFromForm(form) };
   else return { error: "Pick Approve, Reject or Answer.", done: false };
 
-  const result = await respondAs(deps(), member, requestId, action);
+  const result = await respondAs(deps(org.id), org, member, requestId, action);
   if (result === "not-found") notFound();
-  revalidatePath("/needs-you");
-  if (/^[0-9a-f-]{36}$/i.test(runId)) revalidatePath(`/runs/${runId}`);
+  await revalidateOrg("/needs-you");
+  if (/^[0-9a-f-]{36}$/i.test(runId)) await revalidateOrg(`/runs/${runId}`);
   revalidatePath("/", "layout");
   return result.ok ? { error: null, done: true } : { error: result.error, done: false };
 }

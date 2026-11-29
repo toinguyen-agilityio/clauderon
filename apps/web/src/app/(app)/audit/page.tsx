@@ -1,9 +1,9 @@
-import Link from "next/link";
+import Link from "../../../components/org-link";
 import { Suspense } from "react";
 import { Avatar } from "../../../components/brand";
 import { APP_TIME_ZONE, APP_TIME_ZONE_LABEL, formatTime } from "../../../components/format";
 import { viewAudit } from "../../../server/runs";
-import { deps, requireMember } from "../../../server/runtime";
+import { deps, requireOrg } from "../../../server/runtime";
 import { FilterSelect } from "../runs/filters";
 
 export const dynamic = "force-dynamic";
@@ -64,9 +64,9 @@ const clock = new Intl.DateTimeFormat("en-GB", { timeZone: APP_TIME_ZONE, hour: 
 
 /** The audit log (RUN-15, NFR-2, spec M3 §7): every recorded action, newest first, by day. */
 export default async function AuditPage({ searchParams }: { searchParams: Promise<Search> }) {
-  await requireMember();
+  const { org } = await requireOrg();
   const search = await searchParams;
-  const { rows, hasMore, actors, actions, page, filters } = await viewAudit(deps(), search);
+  const { rows, hasMore, actors, actions, page, filters } = await viewAudit(deps(org.id), org, search);
   const href = (change: Search) => {
     const query = new URLSearchParams(Object.entries({ ...search, ...change }).filter(([, v]) => v) as [string, string][]);
     return `/audit${query.size ? `?${query}` : ""}`;

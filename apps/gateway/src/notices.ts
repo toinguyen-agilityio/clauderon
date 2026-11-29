@@ -1,5 +1,5 @@
 import { ticketKeys } from "@clauderon/core";
-import { listProjects, memberLabel, runNotice, type Db } from "@clauderon/db";
+import { listAllProjects, memberLabel, runNotice, type Db } from "@clauderon/db";
 import type { NotifyEvent, NotifyKind } from "@clauderon/protocol";
 
 export type NoticeOptions = {
@@ -27,11 +27,12 @@ export class RunNotices {
     try {
       const notice = await runNotice(this.opts.db, runId, options.flowNodeId);
       if (!notice) return;
-      const keyOf = ticketKeys(await listProjects(this.opts.db));
+      const keyOf = ticketKeys(await listAllProjects(this.opts.db));
       const event: NotifyEvent = {
         type: "notify",
         kind,
         runId,
+        orgSlug: notice.orgSlug,
         ticketKey: keyOf(notice.projectId, notice.ticketNumber),
         ticketTitle: notice.ticketTitle,
         flowName: notice.flowName,

@@ -1,11 +1,11 @@
-import Link from "next/link";
+import Link from "../../../components/org-link";
 import { ago } from "../../../components/format";
 import { Icon } from "../../../components/icons";
 import { tagColor } from "../../../components/state-pill";
 import { NotificationsToggle } from "../../../components/notifications-live";
 import { viewGitHubAccess, type GitHubAccessView } from "../../../server/github-access";
 import { canManageProjects, viewProjects } from "../../../server/projects";
-import { deps, requireMember } from "../../../server/runtime";
+import { deps, requireOrg } from "../../../server/runtime";
 import { EnableForm, GitHubTokenForm, RemoveProjectForm, RemoveTokenForm } from "./forms";
 
 export const dynamic = "force-dynamic";
@@ -48,9 +48,9 @@ function GitHubAccess({ access, canManage, now }: { access: GitHubAccessView; ca
 }
 
 export default async function ProjectsPage() {
-  const viewer = await requireMember();
-  const [projects, access] = await Promise.all([viewProjects(deps()), viewGitHubAccess(deps())]);
-  const canManage = canManageProjects(deps(), viewer);
+  const { org } = await requireOrg();
+  const [projects, access] = await Promise.all([viewProjects(deps(org.id), org), viewGitHubAccess(deps(org.id), org)]);
+  const canManage = canManageProjects(org);
   const now = new Date();
   // Projects come sorted by owner, then repository; each owner gets a header.
   const owners = new Map<string, typeof projects>();

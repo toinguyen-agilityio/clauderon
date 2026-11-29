@@ -1,11 +1,14 @@
 import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { cache } from "react";
+import { ORG_HEADER, orgPath } from "../org-path";
 import { systemClock, type GitHubReader } from "@clauderon/core";
-import { connect, notifyGatewayCommand, notifyMemberRevoked, parseOperatorEmails, type DbHandle } from "@clauderon/db";
-import { SESSION_COOKIES, memberFromCookies } from "./access";
-import type { AppDeps } from "./deps";
+import { connect, notifyGatewayCommand, notifyMemberRevoked, parseOperatorEmails, type DbHandle, type Member } from "@clauderon/db";
+import { SESSION_COOKIES, memberFromCookies, orgForRequest } from "./access";
+import type { AppDeps, OrgContext } from "./deps";
 import { appGitHubToken, type GitHubAccessDeps } from "./github-access";
-import { gitHubApi, gitHubLogin, withCachedPullRequests } from "./github";
+import { GitHubError, gitHubApi, gitHubLogin, withCachedPullRequests } from "./github";
 
 function required(name: string): string {
   const value = process.env[name];
@@ -13,26 +16,35 @@ function required(name: string): string {
   return value;
 }
 
-// One pool per server instance, kept across hot reloads in development.
-const globalForDb = globalThis as unknown as { clauderonDb?: DbHandle; clauderonGitHub?: GitHubReader };
+// One pool per server instance, and one GitHub reader per Organization, kept across hot reloads in development.
+const globalForDb = globalThis as unknown as { clauderonDb?: DbHandle; clauderonGitHub?: Map<string, GitHubReader> };
 
-export function deps(): AppDeps {
+/** GitHub reads outside an Organization have no token to use. */
+const noOrgGitHub = gitHubApi(() => Promise.reject(new GitHubError("GitHub: open an organization first.", 0)));
+
+/** The app's dependencies; `orgId` picks whose GitHub token the reads use (ADR 0013). */
+export function deps(orgId?: string): AppDeps {
   globalForDb.clauderonDb ??= connect(required("DATABASE_URL"));
   const { db } = globalForDb.clauderonDb;
-  globalForDb.clauderonGitHub ??= withCachedPullRequests(gitHubApi(() => appGitHubToken(db, sessionSecret())));
+  const readers = (globalForDb.clauderonGitHub ??= new Map());
+  let github = orgId ? readers.get(orgId) : noOrgGitHub;
+  if (!github) {
+    github = withCachedPullRequests(gitHubApi(() => appGitHubToken(db, orgId!, sessionSecret())));
+    readers.set(orgId!, github);
+  }
   return {
     db,
     operators: parseOperatorEmails(process.env.OPERATOR_EMAILS),
     clock: systemClock,
     publish: notifyMemberRevoked(db),
     command: notifyGatewayCommand(db),
-    github: globalForDb.clauderonGitHub,
+    github,
   };
 }
 
-/** What saving the app's GitHub token needs on top of `deps()`. */
-export function gitHubAccessDeps(): GitHubAccessDeps {
-  return { ...deps(), sessionSecret: sessionSecret(), gitHubLogin: (token) => gitHubLogin(token) };
+/** What saving an Organization's GitHub token needs on top of `deps()`. */
+export function gitHubAccessDeps(orgId: string): GitHubAccessDeps {
+  return { ...deps(orgId), sessionSecret: sessionSecret(), gitHubLogin: (token) => gitHubLogin(token) };
 }
 
 /** The web app's public origin (`AUTH_URL`), or the request's own when unset. */
@@ -69,4 +81,29 @@ export async function requireMember() {
     redirect(hadCookie ? "/session-ended" : "/sign-in");
   }
   return live.member;
+}
+
+/**
+ * The signed-in Member and the Organization they work in, with dependencies bound to it
+ * (ADR 0013). Until `/o/[slug]` (plan B) that is their first Organization.
+ */
+export const requireOrg = cache(async (): Promise<{ member: Member; org: OrgContext; deps: AppDeps }> => {
+  const member = await requireMember();
+  const slug = (await headers()).get(ORG_HEADER);
+  const org = await orgForRequest(deps(), member, slug);
+  // Not a Member there, or no such Organization: the same answer, so addresses reveal nothing.
+  if (!org) notFound();
+  return { member, org, deps: deps(org.id) };
+});
+
+/** `redirect` to one of the current Organization's pages, written without its /o/<slug> prefix. */
+export async function orgRedirect(path: string): Promise<never> {
+  const { org } = await requireOrg();
+  redirect(orgPath(org.slug, path));
+}
+
+/** `revalidatePath` for one of the current Organization's pages. */
+export async function revalidateOrg(path: string, type?: "page" | "layout"): Promise<void> {
+  const { org } = await requireOrg();
+  revalidatePath(orgPath(org.slug, path), type);
 }
