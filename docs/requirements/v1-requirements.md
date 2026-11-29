@@ -113,7 +113,7 @@ Acceptance checks:
 
 ### Out of scope
 
-- Sign-in methods other than Google (password, GitHub OAuth, other SSO), roles and permissions other than the Operator, multiple teams, billing.
+- Sign-in methods other than Google (password, GitHub OAuth, other SSO), roles and permissions other than the Operator, multiple teams, billing. Multiple teams and the Owner, Admin and Member Roles were added after v1 as Organizations ([ADR 0013](../adr/0013-organizations-are-the-tenant-boundary.md)).
 - Ticket sources other than GitHub Issues, and code hosts other than GitHub.
 - Agents other than Claude Code.
 - More than one Pod Host; Pods on machines other than the Pod Host; VMs.

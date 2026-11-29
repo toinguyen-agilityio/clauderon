@@ -1,18 +1,34 @@
 # Clauderon
 
-A shared web app for one team to run GitHub issues through Flows on each Member's own Machine, and to track the resulting Runs and their outputs.
+A shared web app where teams, each an Organization, run GitHub issues through Flows on each Member's own Machine, and track the resulting Runs and their outputs.
 
 ## Language
 
 ### People
 
+**Organization**:
+A team using the app, and the boundary of its work (ADR 0013): its Projects, Tickets, Flows, Nodes, Batches, Runs, GitHub token, Invitations and audit entries are its own, and no other Organization sees or changes them. Sample Flows and Nodes belong to none and every Organization can use them but not change them; a Machine belongs to its Member, not to an Organization.
+_Avoid_: Team, workspace, tenant, account, company
+
 **Member**:
-A person who signs in with a Google account whose email is on the app's allowlist, identified by that email, with at most one Machine; any Member can respond to or cancel any Run, and their email is kept for audit.
+A person who signs in with a Google account whose email is on the app's allowlist, identified by that email, with at most one Machine, shared by all their Organizations; in an Organization, any Member can respond to or cancel any of its Runs, and their email is kept for audit. Open sign-in, where anyone with a Google account gets in and the allowlist goes, is planned (ADR 0013).
 _Avoid_: User, account, admin, username
 
+**Membership**:
+A Member's place in an Organization, with one Role; a Member can have several.
+_Avoid_: Seat, access
+
+**Role**:
+What a Member may do in one Organization: an **Owner** may do everything, and only Owners change Roles, rename or delete the Organization; an **Admin** invites and removes Members, enables and removes Projects and sets the GitHub token; a **Member** builds Flows and Nodes and starts, answers and cancels Runs. An Organization always has at least one Owner.
+_Avoid_: Permission, admin (for the Operator), group
+
+**Invitation**:
+An Owner's or Admin's offer to an email address to join an Organization with a Role; the app does not send it, and only that Google account can accept it. Planned with open sign-in (ADR 0013).
+_Avoid_: Invite link, request
+
 **Operator**:
-Whoever runs the app: holds its configuration and secrets, sets the app's GitHub token on the Projects page, and is the only one who manages the allowlist on the Members page, where they can also remove any Member's Machine; removing a Member's email removes their Machine too. Operator emails are set in the app's configuration and are always allowed.
-_Avoid_: Admin, superuser, owner
+Whoever runs the app: holds its configuration and secrets and is the only one who manages the allowlist on the Members page, where they can also remove any Member's Machine; removing a Member's email removes their Machine too. Operator emails are set in the app's configuration and are always allowed. Inside an Organization an Operator has only their Role there; the Organization's GitHub token is set by its Owners and Admins.
+_Avoid_: Admin, superuser, Owner (that is a Role)
 
 **Starter**:
 The Member who started a Run; the Run executes on the Starter's Machine under their Claude Code and GitHub logins.
