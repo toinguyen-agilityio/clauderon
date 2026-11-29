@@ -5,7 +5,7 @@ import { ago } from "../../../components/format";
 import { Icon } from "../../../components/icons";
 import { installCommandPs1, installCommandSh } from "../../../server/agent-install";
 import { MACHINE_SORTS, lookUpPairing, machineSortKeys, viewMachines, type MachineView } from "../../../server/machines";
-import { deps, pageWebUrl, requireMember } from "../../../server/runtime";
+import { deps, pageWebUrl, requireOrg } from "../../../server/runtime";
 import { CmdBox } from "./cmd-box";
 import { claudeAccountLabel, DiskStatus, LoginChip, MachineResources, MachineStatusChip, ReadyChip, SlotBar, SlotChips, machineName, osLabel } from "./machine-parts";
 import { PairMachine } from "./pair-machine";
@@ -14,12 +14,12 @@ import { tagColor } from "../../../components/state-pill";
 export const dynamic = "force-dynamic";
 
 export default async function MachinesPage({ searchParams }: { searchParams: Promise<{ code?: string; sort?: string; dir?: string }> }) {
-  const member = await requireMember();
+  const { member, org } = await requireOrg();
   const search = await searchParams;
   const { code } = search;
-  const [{ machines, mine }, web] = await Promise.all([viewMachines(deps(), member), pageWebUrl()]);
+  const [{ machines, mine }, web] = await Promise.all([viewMachines(deps(org.id), org, member), pageWebUrl()]);
   // The Agent opens this page with its code: show the computer, ready to approve.
-  const opened = code ? await lookUpPairing(deps(), member, code) : null;
+  const opened = code ? await lookUpPairing(deps(org.id), member, code) : null;
   const others = sortRows(machines.filter((m) => !m.mine), parseSort(search, MACHINE_SORTS), machineSortKeys);
   const now = new Date();
 

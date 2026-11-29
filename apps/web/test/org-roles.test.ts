@@ -6,6 +6,7 @@ import { inviteSomeone, viewInviteLink, viewMembersPage, viewSwitcher } from "..
 import type { AppDeps, OrgContext } from "../src/server/deps";
 import { saveGitHubToken } from "../src/server/github-access";
 import { enableRepository } from "../src/server/projects";
+import { viewMachines } from "../src/server/machines";
 import { viewRuns } from "../src/server/runs";
 
 // ADR 0013: in an Organization, its Roles decide what a Member may do; the Operator flag does not.
@@ -58,6 +59,26 @@ describe("Roles in an Organization", () => {
     await startSampleBatch(db, ann, machine.id, [ticket.id], deps.clock.now());
     expect((await viewRuns(deps, as(await orgContext(db), "member"), {}, 1)).rows).toEqual([]);
     expect((await viewRuns(deps, theirs, {}, 1)).rows).toHaveLength(1);
+  });
+});
+
+describe("the Machines page", () => {
+  it("shows the Machines of the Organization's Members, with only its own Runs in their queues", async () => {
+    const acme = await orgContext(db);
+    const theirs = await orgContext(db, "owner", "theirs");
+    const ann = await memberRow(db, "ann@example.com");
+    const eve = await memberRow(db, "eve@example.com");
+    await membershipRow(db, ann.id, "member", acme.id);
+    await membershipRow(db, ann.id, "member", theirs.id);
+    await membershipRow(db, eve.id, "member", theirs.id);
+    const mine = await machineRow(db, ann.id);
+    await machineRow(db, eve.id);
+    const ticket = await ticketRow(db, (await projectRow(db, "other", "web", "main", theirs.id)).id, 1);
+    await startSampleBatch(db, ann, mine.id, [ticket.id], deps.clock.now());
+    const view = await viewMachines(deps, as(acme, "member"), ann);
+    expect(view.machines.map((m) => m.owner.email)).toEqual(["ann@example.com"]);
+    expect(view.machines[0]!.queue).toEqual([]);
+    expect((await viewMachines(deps, as(theirs, "member"), ann)).machines.find((m) => m.id === mine.id)!.queue).toHaveLength(1);
   });
 });
 

@@ -75,7 +75,7 @@ export async function viewRuns(deps: AppDeps, org: OrgContext, filters: RunFilte
     listRuns(deps.db, org.id, filters, page, size, sort),
     listProjects(deps.db, org.id),
     listFlows(deps.db, org.id),
-    listMachines(deps.db),
+    listMachines(deps.db, org.id),
     runStateCounts(deps.db, org.id),
   ]);
   const keyOf = ticketKeys(projects);
@@ -137,7 +137,7 @@ const pullRequestSortKeys = {
  * falls back to the pull requests its Runs recorded as open, and says so.
  */
 export async function viewPullRequests(deps: AppDeps, org: OrgContext, viewer: Viewer, query: PullRequestQuery) {
-  const [projects, fromRuns, machines, members] = await Promise.all([listProjects(deps.db, org.id), listPullRequests(deps.db, org.id), listMachines(deps.db), listMembers(deps.db)]);
+  const [projects, fromRuns, machines, members] = await Promise.all([listProjects(deps.db, org.id), listPullRequests(deps.db, org.id), listMachines(deps.db, org.id), listMembers(deps.db)]);
   const fromGitHub = await Promise.all(
     projects.map(async (p) => {
       try {

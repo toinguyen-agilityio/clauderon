@@ -5,7 +5,8 @@ import {
   FakeGitHub,
   createTestDatabase,
   machineRow,
-  memberRow,
+  memberRow as anyMemberRow,
+  membershipRow,
   projectRow,
   sampleFlowId,
   startSampleBatch,
@@ -34,6 +35,12 @@ let test: TestDatabase;
 let db: Db;
 /** The Organization the tests work in: Acme, as an Owner unless a test says otherwise. */
 let org: OrgContext;
+/** A Member of Acme, the Organization these tests work in. */
+const memberRow = async (database: Db, email: string, name: string | null = null) => {
+  const m = await anyMemberRow(database, email, name);
+  await membershipRow(database, m.id, "member", org.id);
+  return m;
+};
 let deps: AppDeps;
 let commands: GatewayCommand[];
 let github: FakeGitHub;
@@ -111,11 +118,11 @@ describe("Machines (ADR 0006)", () => {
     await startSampleBatch(db, ann, machine.id, [t1.id, t2.id], deps.clock.now());
     await db.update(schema.run).set({ state: "running" }).where(sql`ticket_id = ${t1.id}`);
 
-    const view = await viewMachines(deps, ann);
+    const view = await viewMachines(deps, org, ann);
     expect(view.mine).toMatchObject({ id: machine.id, paired: true, ready: true, inUse: 1, queued: 1, ghAccount: "ann-gh", claudeAccount: "ann@example.com", claudePlan: "pro", tokenRepos: ["acme/web"], owner: { name: "Ann" } });
 
     await db.update(schema.machine).set({ connected: false });
-    expect((await viewMachines(deps, ann)).mine).toMatchObject({ ready: false });
+    expect((await viewMachines(deps, org, ann)).mine).toMatchObject({ ready: false });
   });
 
   it("the Machine page shows the Runs holding Slots and the queue to every Member, actions only to the owner", async () => {
@@ -128,14 +135,14 @@ describe("Machines (ADR 0006)", () => {
     await startSampleBatch(db, ann, machine.id, [t1.id, t2.id], deps.clock.now());
     await db.update(schema.run).set({ state: "waiting_for_human" }).where(sql`ticket_id = ${t1.id}`);
 
-    const mine = await viewMachine(deps, ann, machine.id);
+    const mine = await viewMachine(deps, org, ann, machine.id);
     expect(mine).toMatchObject({ machine: { id: machine.id, mine: true, inUse: 1, queued: 1 }, canRemove: true });
     if (mine === "not-found") throw new Error("expected the Machine");
     expect(mine.using).toEqual([expect.objectContaining({ state: "waiting_for_human", key: expect.stringMatching(/#1$/) })]);
     expect(mine.machine.queue).toEqual([expect.objectContaining({ state: "queued", position: 1, key: expect.stringMatching(/#2$/) })]);
 
-    expect(await viewMachine(deps, bob, machine.id)).toMatchObject({ machine: { id: machine.id, mine: false }, canRemove: false });
-    expect(await viewMachine(deps, ann, "not-a-uuid")).toBe("not-found");
+    expect(await viewMachine(deps, org, bob, machine.id)).toMatchObject({ machine: { id: machine.id, mine: false }, canRemove: false });
+    expect(await viewMachine(deps, org, ann, "not-a-uuid")).toBe("not-found");
   });
 
   it("Check logins asks the Gateway, the owner's only", async () => {
@@ -186,7 +193,7 @@ describe("Machines (ADR 0006)", () => {
     const op = await memberRow(db, "op@example.com");
     const machine = await machineRow(db, ann.id);
     deps.operators = ["op@example.com"];
-    expect(await viewMachine(deps, op, machine.id)).toMatchObject({ canRemove: true, machine: { mine: false } });
+    expect(await viewMachine(deps, org, op, machine.id)).toMatchObject({ canRemove: true, machine: { mine: false } });
     expect(await removeMachine(deps, op, machine.id)).toEqual({ ok: true });
     expect(await actions()).toEqual(["machine.remove"]);
   });
@@ -831,7 +838,7 @@ describe("Slots, limits and the queue (spec M2 §6)", () => {
     expect(start.ok).toBe(true);
     await db.update(schema.run).set({ state: "running" }).where(sql`${schema.run.ticketId} = ${tickets[0]!.id}`);
 
-    const view = await viewMachines(deps, ann);
+    const view = await viewMachines(deps, org, ann);
     expect(view.machines[0]!.queue.map((q) => q.key)).toEqual(expect.arrayContaining([expect.stringMatching(/#[23]$/)]));
     expect(view.machines[0]!.queue.map((q) => q.position)).toEqual([1, 2]);
 
