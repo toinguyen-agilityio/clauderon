@@ -1,12 +1,12 @@
 import { mask } from "./mask";
-import type { InputType } from "./flow";
+import { isTextInputType, type InputType, type TextInputType } from "./flow";
 
 // What a Member supplies for a Flow's Input Node when starting a Run without a Ticket.
 
 export type RunInput =
   | { type: "branch"; value: { branch: string } }
   | { type: "pull-request"; value: { number: number; url: string } }
-  | { type: "plan" | "summary"; value: string };
+  | { type: TextInputType; value: string };
 
 export type RunInputCheck = { ok: true; input: RunInput } | { ok: false; error: string };
 
@@ -28,7 +28,7 @@ export function checkRunInput(type: InputType, raw: unknown): RunInputCheck {
     if (!Number.isInteger(number) || number < 1 || !url.startsWith("https://")) return { ok: false, error: "Pick a pull request." };
     return { ok: true, input: { type, value: { number, url } } };
   }
-  if (type === "plan" || type === "summary") {
+  if (isTextInputType(type)) {
     const text = typeof value === "string" ? value.trim() : "";
     if (!text) return { ok: false, error: `Enter the ${type}.` };
     if (text.length > TEXT_MAX) return { ok: false, error: `The ${type} is at most ${TEXT_MAX} characters.` };

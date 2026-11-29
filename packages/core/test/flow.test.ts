@@ -27,6 +27,12 @@ describe("validateFlow", () => {
     ]);
   });
 
+  it("joins the text-like Output Types only to their own type", () => {
+    expect(canConnect({ name: "review", type: "review", optional: false }, { name: "review", type: "review", required: true })).toEqual({ ok: true });
+    expect(canConnect({ name: "decision", type: "decision", optional: false }, { name: "spec", type: "spec", required: true }).ok).toBe(false);
+    expect(canConnect({ name: "text", type: "text", optional: false }, { name: "summary", type: "summary", required: true }).ok).toBe(false);
+  });
+
   it("T0-3: reports the edge that closes a cycle", () => {
     const flow: Flow = {
       nodes: [fn("t", "ticket", 0), fn("a", "approve-a-plan", 1), fn("b", "approve-a-plan", 2), fn("draft", "draft-a-plan", 3)],
