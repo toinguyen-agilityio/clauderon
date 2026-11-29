@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
-import { addAllowlistEntry, joinLegacyOrg, membershipIn, membershipsOf, schema, signIn, type Db } from "../src/index";
+import { addAllowlistEntry, joinLegacyOrg, landingOrg, membershipBySlug, membershipIn, membershipsOf, schema, setLastOrg, signIn, type Db } from "../src/index";
 import { createTestDatabase, type TestDatabase } from "../src/test-database";
 
 let test: TestDatabase;
@@ -35,6 +35,35 @@ describe("memberships", () => {
     ]);
     expect(await membershipIn(db, a.id, ann.id)).toBe("member");
     expect(await membershipIn(db, (await org("c", now)).id, ann.id)).toBeNull();
+  });
+});
+
+describe("which Organization", () => {
+  it("finds a membership by slug only for the Member's own Organizations", async () => {
+    const ann = await member("ann@example.com");
+    const a = await org("a", new Date("2026-01-01"));
+    await org("b", new Date("2026-01-02"));
+    await db.insert(schema.membership).values({ orgId: a.id, memberId: ann.id, role: "admin" });
+    expect(await membershipBySlug(db, ann.id, "a")).toMatchObject({ org: { slug: "a" }, role: "admin" });
+    expect(await membershipBySlug(db, ann.id, "b")).toBeNull();
+    expect(await membershipBySlug(db, ann.id, "nope")).toBeNull();
+  });
+
+  it("lands on the last Organization worked in, else the first joined", async () => {
+    const ann = await member("ann@example.com");
+    expect(await landingOrg(db, ann.id)).toBeNull();
+    const a = await org("a", new Date("2026-01-01"));
+    const b = await org("b", new Date("2026-01-02"));
+    await db.insert(schema.membership).values([
+      { orgId: a.id, memberId: ann.id, role: "member", createdAt: new Date("2026-03-01") },
+      { orgId: b.id, memberId: ann.id, role: "member", createdAt: new Date("2026-03-02") },
+    ]);
+    expect((await landingOrg(db, ann.id))?.org.slug).toBe("a");
+    await setLastOrg(db, ann.id, b.id);
+    expect((await landingOrg(db, ann.id))?.org.slug).toBe("b");
+    // An Organization left since is skipped.
+    await db.delete(schema.membership).where(sql`org_id = ${b.id}`);
+    expect((await landingOrg(db, ann.id))?.org.slug).toBe("a");
   });
 });
 

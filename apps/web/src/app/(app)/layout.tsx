@@ -11,6 +11,7 @@ import { needsYouAction, tourFactsAction } from "./actions";
 import { TourProvider } from "../../components/tour/tour-provider";
 import { isOperator } from "@clauderon/db";
 import { MobileShell } from "../../components/mobile-shell";
+import { OrgProvider } from "../../components/org-link";
 import { SideNav } from "../../components/side-nav";
 import { parseCollapsed, SIDEBAR_COOKIE } from "../../components/sidebar-state";
 import { needsYouCount } from "../../server/runs";
@@ -24,6 +25,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const collapsed = parseCollapsed((await cookies()).get(SIDEBAR_COOKIE)?.value);
 
   return (
+    <OrgProvider slug={org.slug}>
     <ShellSocketProvider gatewayUrl={gatewayUrl()}>
     <NotificationsProvider>
     <TourProvider isOperator={isOperator(member.email, deps(org.id).operators)} loadFacts={tourFactsAction}>
@@ -68,5 +70,6 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     </TourProvider>
     </NotificationsProvider>
     </ShellSocketProvider>
+    </OrgProvider>
   );
 }

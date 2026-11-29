@@ -1,6 +1,7 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useOrgRouter } from "./org-link";
 import { nextSort, type SortDir } from "./sorting";
 
 /**
@@ -11,7 +12,7 @@ import { nextSort, type SortDir } from "./sorting";
 export function SortButton({ column, label, first = "asc", className }: { column: string; label: string; first?: SortDir; className?: string }) {
   const path = usePathname();
   const params = useSearchParams();
-  const router = useRouter();
+  const router = useOrgRouter();
   const dir = params.get("sort") === column ? params.get("dir") : null;
   const active = dir === "asc" || dir === "desc" ? dir : null;
   const click = () => {

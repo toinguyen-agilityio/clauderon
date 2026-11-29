@@ -169,6 +169,13 @@
       "when": 1795923707200,
       "tag": "0023_flow_version_org",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795926878788,
+      "tag": "0024_organizations_contract",
+      "breakpoints": true
     }
   ]
 }

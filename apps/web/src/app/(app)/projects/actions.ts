@@ -1,11 +1,10 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import type { ConfirmState } from "../../../components/confirm";
 import { removeGitHubToken, saveGitHubToken } from "../../../server/github-access";
 import { canManageProjects, enableRepository, enableableRepositories, removeRepository } from "../../../server/projects";
-import { deps, gitHubAccessDeps, requireOrg } from "../../../server/runtime";
+import { deps, gitHubAccessDeps, requireOrg, revalidateOrg } from "../../../server/runtime";
 
 export type EnableState = { error: string | null };
 export type TokenState = { error: string | null; saved: string | null };
@@ -37,7 +36,7 @@ export async function enableAction(_state: EnableState, form: FormData): Promise
   const [owner, repo] = String(form.get("repository") ?? "").split("/");
   const result = await enableRepository(deps(org.id), org, member, { owner: owner ?? "", repo: repo ?? "", baseBranch: String(form.get("baseBranch") ?? "") });
   if (result === "not-found") notFound();
-  revalidatePath("/projects");
+  await revalidateOrg("/projects");
   return { error: result.ok ? null : ENABLE_ERRORS[result.reason] };
 }
 
@@ -46,14 +45,14 @@ export async function saveTokenAction(_state: TokenState, form: FormData): Promi
   const { member, org } = await requireOrg();
   const result = await saveGitHubToken(gitHubAccessDeps(org.id), org, member, String(form.get("token") ?? ""));
   if (result === "not-found") notFound();
-  revalidatePath("/projects");
+  await revalidateOrg("/projects");
   return result.ok ? { error: null, saved: result.login } : { error: result.error, saved: null };
 }
 
 export async function removeTokenAction(): Promise<ConfirmState> {
   const { member, org } = await requireOrg();
   if ((await removeGitHubToken(deps(org.id), org, member)) === "not-found") notFound();
-  revalidatePath("/projects");
+  await revalidateOrg("/projects");
   return { error: null, done: true };
 }
 
@@ -62,9 +61,9 @@ export async function removeProjectAction(_state: ConfirmState, form: FormData):
   const projectId = String(form.get("projectId") ?? "");
   const result = await removeRepository(deps(org.id), org, member, projectId);
   if (result === "not-found") notFound();
-  revalidatePath("/projects");
-  revalidatePath("/tickets");
-  revalidatePath("/runs");
+  await revalidateOrg("/projects");
+  await revalidateOrg("/tickets");
+  await revalidateOrg("/runs");
   if (result.ok) return { error: null, done: true };
   if (result.reason === "not-found") return { error: null, done: true };
   const n = result.activeRuns;

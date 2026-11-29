@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useOrgHref } from "./org-link";
 import { usePathname } from "next/navigation";
 import { Icon } from "./icons";
 import { useNeedsYou } from "./needs-you-live";
@@ -14,6 +14,7 @@ type Group = { title: string; items: Item[] };
 export function SideNav({ needsYou: initial }: { needsYou: number }) {
   const needsYou = useNeedsYou(initial);
   const path = usePathname();
+  const orgHref = useOrgHref();
   const groups: Group[] = [
     {
       title: "Work",
@@ -45,7 +46,7 @@ export function SideNav({ needsYou: initial }: { needsYou: number }) {
           </div>
           {group.items.map((item) => (
             <div key={item.href} className="nav-row">
-              <Link href={item.href} title={item.label} data-tour-nav={item.area} className={path.startsWith(item.href) ? "on" : ""} aria-current={path.startsWith(item.href) ? "page" : undefined}>
+              <Link href={item.href} title={item.label} data-tour-nav={item.area} className={path.startsWith(orgHref(item.href)) ? "on" : ""} aria-current={path.startsWith(orgHref(item.href)) ? "page" : undefined}>
                 {item.icon}
                 <span className="lbl">{item.label}</span>
                 {item.badge ? (

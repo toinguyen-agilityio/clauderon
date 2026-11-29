@@ -1,11 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useOrgRouter } from "../../../components/org-link";
 import { useEffect } from "react";
 
 /** Reloads the page's data on an interval, e.g. while a Machine is being paired. */
 export function AutoRefresh({ everyMs }: { everyMs: number }) {
-  const router = useRouter();
+  const router = useOrgRouter();
   useEffect(() => {
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") router.refresh();

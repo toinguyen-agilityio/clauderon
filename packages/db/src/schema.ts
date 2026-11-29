@@ -16,6 +16,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 // Spec M0 §3. No secret is stored in the clear (NFR-1): session tokens are
@@ -49,6 +50,8 @@ export const member = pgTable("member", {
   name: text("name"),
   pictureUrl: text("picture_url"),
   lastSignInAt: ts("last_sign_in_at"),
+  /** The Organization `/` opens: the one the Member worked in last (ADR 0013). */
+  lastOrgId: uuid("last_org_id").references((): AnyPgColumn => organization.id, { onDelete: "set null" }),
 });
 
 export const orgRole = pgEnum("org_role", ["owner", "admin", "member"]);
@@ -98,8 +101,10 @@ export const orgInvite = pgTable(
   (t) => [uniqueIndex("org_invite_org_email_idx").on(t.orgId, t.email)],
 );
 
-/** `org_id` on Organization-owned tables; nullable until the contract migration (plan B). */
+/** `org_id` where a row may belong to no Organization: samples, app-level audit entries. */
 const orgId = () => uuid("org_id").references(() => organization.id);
+/** `org_id` of rows that always belong to one Organization. */
+const ownOrgId = () => uuid("org_id").notNull().references(() => organization.id);
 
 /** Links a Google account to a Member for Auth.js; holds no tokens. */
 export const memberAccount = pgTable(
@@ -245,7 +250,7 @@ export const project = pgTable(
   {
     id: id(),
     createdAt: createdAt(),
-    orgId: orgId(),
+    orgId: ownOrgId(),
     owner: text("owner").notNull(),
     repo: text("repo").notNull(),
     baseBranch: text("base_branch").notNull(),
@@ -384,7 +389,7 @@ export type FlowVersionDetail = { clonedFrom?: string; restoredFromVersionId?: s
 export const batch = pgTable("batch", {
   id: id(),
   createdAt: createdAt(),
-  orgId: orgId(),
+  orgId: ownOrgId(),
   /** Null once its Flow was deleted; its Runs keep their Flow snapshot. */
   flowId: uuid("flow_id").references(() => flow.id, { onDelete: "set null" }),
   starterMemberId: uuid("starter_member_id")
@@ -398,7 +403,7 @@ export const run = pgTable(
   {
     id: id(),
     createdAt: createdAt(),
-    orgId: orgId(),
+    orgId: ownOrgId(),
     batchId: uuid("batch_id")
       .notNull()
       .references(() => batch.id),

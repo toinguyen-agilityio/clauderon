@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link, { useOrgRouter } from "./org-link";
 import { useEffect, useRef, useState } from "react";
 import type { pullRequestStartDialog, StartResult } from "../server/start";
 import { closeOnBackdrop } from "./dialog";
@@ -45,7 +44,7 @@ export function StartRunsDialog({
   onStarted: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const router = useRouter();
+  const router = useOrgRouter();
   const [dialog, setDialog] = useState<StartRunsData | null>(null);
   const [flowId, setFlowId] = useState("");
   const [extra, setExtra] = useState("");

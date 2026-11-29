@@ -1,8 +1,11 @@
 import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { cache } from "react";
+import { ORG_HEADER, orgPath } from "../org-path";
 import { systemClock, type GitHubReader } from "@clauderon/core";
 import { connect, notifyGatewayCommand, notifyMemberRevoked, parseOperatorEmails, type DbHandle, type Member } from "@clauderon/db";
-import { SESSION_COOKIES, currentOrg, memberFromCookies } from "./access";
+import { SESSION_COOKIES, memberFromCookies, orgForRequest } from "./access";
 import type { AppDeps, OrgContext } from "./deps";
 import { appGitHubToken, type GitHubAccessDeps } from "./github-access";
 import { GitHubError, gitHubApi, gitHubLogin, withCachedPullRequests } from "./github";
@@ -84,8 +87,23 @@ export async function requireMember() {
  * The signed-in Member and the Organization they work in, with dependencies bound to it
  * (ADR 0013). Until `/o/[slug]` (plan B) that is their first Organization.
  */
-export async function requireOrg(): Promise<{ member: Member; org: OrgContext; deps: AppDeps }> {
+export const requireOrg = cache(async (): Promise<{ member: Member; org: OrgContext; deps: AppDeps }> => {
   const member = await requireMember();
-  const org = await currentOrg(deps(), member);
+  const slug = (await headers()).get(ORG_HEADER);
+  const org = await orgForRequest(deps(), member, slug);
+  // Not a Member there, or no such Organization: the same answer, so addresses reveal nothing.
+  if (!org) notFound();
   return { member, org, deps: deps(org.id) };
+});
+
+/** `redirect` to one of the current Organization's pages, written without its /o/<slug> prefix. */
+export async function orgRedirect(path: string): Promise<never> {
+  const { org } = await requireOrg();
+  redirect(orgPath(org.slug, path));
+}
+
+/** `revalidatePath` for one of the current Organization's pages. */
+export async function revalidateOrg(path: string, type?: "page" | "layout"): Promise<void> {
+  const { org } = await requireOrg();
+  revalidatePath(orgPath(org.slug, path), type);
 }

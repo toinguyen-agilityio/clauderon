@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../../../components/org-link";
 import { Suspense } from "react";
 import { getMachineOfMember } from "@clauderon/db";
 import { deps, requireOrg } from "../../../server/runtime";

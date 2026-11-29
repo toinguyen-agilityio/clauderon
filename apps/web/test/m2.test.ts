@@ -213,8 +213,8 @@ describe("Flows page (spec M2 §2)", () => {
       const held = new Promise<void>((r) => (release = r));
       const starting = db.transaction(async (tx) => {
         await tx.execute(sql`select id from flow where id = ${flowId} for key share`);
-        const [b] = await tx.insert(schema.batch).values({ flowId, starterMemberId: ann.id, extraInstructions: "" }).returning();
-        await tx.insert(schema.run).values({ ...run, batchId: b!.id, ticketId: ticket.id, state: "queued", queuedAt: new Date() });
+        const [b] = await tx.insert(schema.batch).values({ orgId: org.id, flowId, starterMemberId: ann.id, extraInstructions: "" }).returning();
+        await tx.insert(schema.run).values({ ...run, orgId: org.id, batchId: b!.id, ticketId: ticket.id, state: "queued", queuedAt: new Date() });
         await held;
       });
       await new Promise((r) => setTimeout(r, 50));

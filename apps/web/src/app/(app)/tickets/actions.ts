@@ -1,8 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { syncAllProjects } from "../../../server/projects";
-import { deps, requireOrg } from "../../../server/runtime";
+import { deps, requireOrg, revalidateOrg } from "../../../server/runtime";
 import { startDialog, startRuns, type StartInput, type StartResult } from "../../../server/start";
 
 export async function loadStartDialog(ticketIds: string[]) {
@@ -13,7 +12,7 @@ export async function loadStartDialog(ticketIds: string[]) {
 export async function startAction(input: StartInput): Promise<StartResult> {
   const { member, org } = await requireOrg();
   const result = await startRuns(deps(org.id), org, member, input);
-  revalidatePath("/tickets");
+  await revalidateOrg("/tickets");
   return result;
 }
 

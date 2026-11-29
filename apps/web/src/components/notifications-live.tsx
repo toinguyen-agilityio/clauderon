@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useOrgRouter } from "./org-link";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { NotifyEvent } from "@clauderon/protocol";
 import { Icon } from "./icons";
@@ -31,7 +31,7 @@ function storage(): Storage | null {
  * focused tab, a toast. Off until the Member turns it on in this browser.
  */
 export function NotificationsProvider({ children }: { children: ReactNode }) {
-  const router = useRouter();
+  const router = useOrgRouter();
   const socket = useShellSocket();
   const [enabled, setEnabled] = useState(false);
   const [permission, setPermission] = useState<NotifyPermission>("default");

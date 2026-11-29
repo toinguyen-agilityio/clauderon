@@ -1,9 +1,8 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import { cancelRunAs, retryAs } from "../../../../server/runs";
-import { deps, requireOrg } from "../../../../server/runtime";
+import { deps, requireOrg, revalidateOrg } from "../../../../server/runtime";
 
 export type CancelFormState = { error: string | null };
 
@@ -13,9 +12,9 @@ export async function cancelRunAction(_state: CancelFormState, form: FormData): 
   const runId = String(form.get("runId") ?? "");
   const result = await cancelRunAs(deps(org.id), org, member, runId);
   if (result === "not-found") notFound();
-  revalidatePath(`/runs/${runId}`);
-  revalidatePath("/runs");
-  revalidatePath("/machines", "layout");
+  await revalidateOrg(`/runs/${runId}`);
+  await revalidateOrg("/runs");
+  await revalidateOrg("/machines", "layout");
   return { error: result.ok ? null : "This Run has already ended." };
 }
 
@@ -27,8 +26,8 @@ export async function retryRunAction(_state: RetryFormState, form: FormData): Pr
   const runId = String(form.get("runId") ?? "");
   const result = await retryAs(deps(org.id), org, member, runId, String(form.get("nodeId") ?? ""), String(form.get("note") ?? ""));
   if (result === "not-found") notFound();
-  revalidatePath(`/runs/${runId}`);
-  revalidatePath("/runs");
-  revalidatePath("/machines", "layout");
+  await revalidateOrg(`/runs/${runId}`);
+  await revalidateOrg("/runs");
+  await revalidateOrg("/machines", "layout");
   return { error: result.ok ? null : result.error };
 }

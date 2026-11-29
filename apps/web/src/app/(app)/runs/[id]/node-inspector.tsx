@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "../../../../components/org-link";
 import { formatTime, tokens } from "../../../../components/format";
 import type { viewRun } from "../../../../server/runs";
 
@@ -178,9 +179,9 @@ export function NodeInspector({ inspector, attemptState }: { inspector: Inspecte
               {history.map((h) => (
                 <tr key={h.runId}>
                   <td>
-                    <a href={`/runs/${h.runId}`} className="mono">
+                    <Link href={`/runs/${h.runId}`} className="mono">
                       {h.runId.slice(0, 8)}
-                    </a>
+                    </Link>
                   </td>
                   <td className="faint">{formatTime(new Date(h.at))}</td>
                   <td className="num">{h.turns}</td>

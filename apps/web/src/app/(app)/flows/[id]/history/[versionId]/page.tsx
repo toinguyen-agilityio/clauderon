@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../../../../../../components/org-link";
 import { notFound } from "next/navigation";
 import { ago, formatTime } from "../../../../../../components/format";
 import { compareSnapshots, viewFlowVersion, type ChangeStatus, type LinkChange, type NodeChange } from "../../../../../../server/flows";

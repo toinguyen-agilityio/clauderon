@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useOrgRouter } from "../../../../components/org-link";
 import { useEffect, useRef, useState } from "react";
 import { leavesPage } from "./unsaved";
 
@@ -16,7 +16,7 @@ export type PendingLeave = { kind: "link"; href: string } | { kind: "back" };
  * prompt is the only option there.
  */
 export function useLeaveGuard(unsaved: boolean) {
-  const router = useRouter();
+  const router = useOrgRouter();
   const [pending, setPending] = useState<PendingLeave | null>(null);
   // Set once the Member agreed to leave, so the guard lets that one move through.
   const allowed = useRef(false);

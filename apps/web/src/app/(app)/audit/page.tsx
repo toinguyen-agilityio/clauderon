@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../../../components/org-link";
 import { Suspense } from "react";
 import { Avatar } from "../../../components/brand";
 import { APP_TIME_ZONE, APP_TIME_ZONE_LABEL, formatTime } from "../../../components/format";

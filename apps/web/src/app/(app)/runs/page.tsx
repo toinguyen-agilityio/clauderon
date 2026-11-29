@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../../../components/org-link";
 import { Suspense } from "react";
 import { Avatar } from "../../../components/brand";
 import { ago, duration } from "../../../components/format";

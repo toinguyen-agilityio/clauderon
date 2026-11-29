@@ -3,12 +3,15 @@ import {
   addAllowlistEntry,
   isOperator,
   joinLegacyOrg,
+  landingOrg,
   loadSession,
-  membershipsOf,
+  membershipBySlug,
+  setLastOrg,
   signIn,
   type AddResult,
   type Db,
   type Member,
+  type OrgMembership,
   type Publish,
 } from "@clauderon/db";
 import type { OrgContext } from "./deps";
@@ -52,16 +55,30 @@ export async function addToAllowlist(deps: AccessDeps, actor: Member, email: str
   return addAllowlistEntry(deps.db, actor.email, email, deps.operators);
 }
 
+const context = (m: OrgMembership): OrgContext => ({ id: m.org.id, slug: m.org.slug, name: m.org.name, role: m.role });
+
 /**
- * The Organization a signed-in Member works in (ADR 0013): their first one. Until open
+ * The Organization a request works in (ADR 0013): the one its address names, which the Member
+ * must be in (else null), or without one the Organization they worked in last. Until open
  * sign-in (plan C), someone with none yet, such as a session opened before the migration,
  * joins the oldest Organization (an Operator as its Owner) on the spot.
  */
-export async function currentOrg(deps: Pick<AccessDeps, "db" | "operators">, member: Pick<Member, "id" | "email">): Promise<OrgContext> {
-  let [first] = await membershipsOf(deps.db, member.id);
-  if (!first) {
-    await joinLegacyOrg(deps.db, member.id, isOperator(member.email, deps.operators) ? "owner" : "member");
-    [first] = await membershipsOf(deps.db, member.id);
+export async function orgForRequest(deps: Pick<AccessDeps, "db" | "operators">, member: Pick<Member, "id" | "email">, slug: string | null): Promise<OrgContext | null> {
+  if (slug) {
+    const found = await membershipBySlug(deps.db, member.id, slug);
+    if (!found) return null;
+    await setLastOrg(deps.db, member.id, found.org.id);
+    return context(found);
   }
-  return { id: first!.org.id, slug: first!.org.slug, name: first!.org.name, role: first!.role };
+  let landing = await landingOrg(deps.db, member.id);
+  if (!landing) {
+    await joinLegacyOrg(deps.db, member.id, isOperator(member.email, deps.operators) ? "owner" : "member");
+    landing = await landingOrg(deps.db, member.id);
+  }
+  return landing && context(landing);
+}
+
+/** The Organization a request without an address works in: the last one worked in. */
+export async function currentOrg(deps: Pick<AccessDeps, "db" | "operators">, member: Pick<Member, "id" | "email">): Promise<OrgContext> {
+  return (await orgForRequest(deps, member, null))!;
 }

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../../../components/org-link";
 import { SortButton } from "../../../components/sort-header";
 import { parseSort, sortRows } from "../../../components/sorting";
 import { ago } from "../../../components/format";

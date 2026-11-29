@@ -1,22 +1,21 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { cloneMyNode, createMyNode, deleteMyNode, exportMyNodes, importMyNodes, updateMyNode, type ExportNodesResult, type ImportNodesResult, type LibraryInput, type CloneNodeOutcome, type NodeOutcome } from "../../../../server/library";
-import { deps, requireOrg } from "../../../../server/runtime";
+import { deps, requireOrg, revalidateOrg } from "../../../../server/runtime";
 
 /** Create (no id) or edit a library Node; the form sends it as one object. */
 export async function saveNodeAction(nodeId: string | null, input: LibraryInput): Promise<NodeOutcome> {
   const { member, org } = await requireOrg();
   const result = nodeId ? await updateMyNode(deps(org.id), org, member, nodeId, input) : await createMyNode(deps(org.id), org, member, input);
-  revalidatePath("/flows/library");
-  revalidatePath("/flows");
+  await revalidateOrg("/flows/library");
+  await revalidateOrg("/flows");
   return result;
 }
 
 export async function deleteNodeAction(nodeId: string): Promise<NodeOutcome> {
   const { member, org } = await requireOrg();
   const result = await deleteMyNode(deps(org.id), org, member, nodeId);
-  revalidatePath("/flows/library");
+  await revalidateOrg("/flows/library");
   return result;
 }
 
@@ -24,8 +23,8 @@ export async function deleteNodeAction(nodeId: string): Promise<NodeOutcome> {
 export async function importNodesAction(text: string): Promise<ImportNodesResult> {
   const { member, org } = await requireOrg();
   const result = await importMyNodes(deps(org.id), org, member, text);
-  revalidatePath("/flows/library");
-  revalidatePath("/flows");
+  await revalidateOrg("/flows/library");
+  await revalidateOrg("/flows");
   return result;
 }
 
@@ -39,7 +38,7 @@ export async function exportNodesAction(nodeIds: string[]): Promise<ExportNodesR
 export async function cloneNodeAction(nodeId: string): Promise<CloneNodeOutcome> {
   const { member, org } = await requireOrg();
   const result = await cloneMyNode(deps(org.id), org, member, nodeId);
-  revalidatePath("/flows/library");
-  revalidatePath("/flows");
+  await revalidateOrg("/flows/library");
+  await revalidateOrg("/flows");
   return result;
 }

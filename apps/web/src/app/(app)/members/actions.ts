@@ -1,12 +1,11 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import type { ConfirmState } from "../../../components/confirm";
 import { addToAllowlist } from "../../../server/access";
 import { removeMachine } from "../../../server/machines";
 import { removeMember } from "../../../server/members";
-import { deps, requireMember } from "../../../server/runtime";
+import { deps, requireMember, revalidateOrg } from "../../../server/runtime";
 
 export type FormState = { error: string | null };
 
@@ -15,9 +14,9 @@ const ADD_ERRORS = {
   duplicate: "That email is already on the team.",
 } as const;
 
-const refresh = () => {
-  revalidatePath("/members");
-  revalidatePath("/machines", "layout");
+const refresh = async () => {
+  await revalidateOrg("/members");
+  await revalidateOrg("/machines", "layout");
 };
 
 const runsOf = (machineId: string) => `/runs?machine=${machineId}`;
@@ -26,7 +25,7 @@ export async function addEmail(_state: FormState, form: FormData): Promise<FormS
   const actor = await requireMember();
   const result = await addToAllowlist(deps(), actor, String(form.get("email") ?? ""));
   if (result === "not-found") notFound();
-  refresh();
+  await refresh();
   return { error: result.ok ? null : ADD_ERRORS[result.reason] };
 }
 
@@ -34,7 +33,7 @@ export async function removeMemberAction(_state: ConfirmState, form: FormData): 
   const actor = await requireMember();
   const result = await removeMember(deps(), actor, String(form.get("email") ?? ""));
   if (result === "not-found") notFound();
-  refresh();
+  await refresh();
   if (result.ok) return { error: null, done: true };
   if (result.reason === "active-runs") {
     const n = result.activeRuns;
@@ -51,7 +50,7 @@ export async function removeMachineAction(_state: ConfirmState, form: FormData):
   const machineId = String(form.get("machineId") ?? "");
   const result = await removeMachine(deps(), actor, machineId);
   if (result === "not-found") notFound();
-  refresh();
+  await refresh();
   return result.ok
     ? { error: null, done: true }
     : { error: "The Machine still has Active Runs. Cancel them or wait until they end, then remove again.", runsHref: runsOf(machineId) };

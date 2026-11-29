@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
+import { orgRedirect } from "../../../server/runtime";
 
 /** The Allowlist page became the Members page; old links still land there. */
-export default function AllowlistPage() {
-  redirect("/members");
+export default async function AllowlistPage() {
+  await orgRedirect("/members");
 }

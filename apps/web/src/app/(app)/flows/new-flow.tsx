@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useOrgRouter } from "../../../components/org-link";
 import { useRef, useState } from "react";
 import { closeOnBackdrop } from "../../../components/dialog";
 import { Icon } from "../../../components/icons";
@@ -8,7 +8,7 @@ import { createFlowAction } from "./actions";
 
 /** New Flow (FLW-9): a button on the Flows page that asks for a name, then opens the editor with the Ticket Node placed. */
 export function NewFlow() {
-  const router = useRouter();
+  const router = useOrgRouter();
   const ref = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);

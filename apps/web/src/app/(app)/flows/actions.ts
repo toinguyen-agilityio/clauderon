@@ -1,8 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { cloneMyFlow, createMyFlow, deleteMyFlow, exportMyFlow, importMyFlow, type CreateFlowResult, type ExportFlowResult, type ImportFlowResult } from "../../../server/flows";
-import { deps, requireOrg } from "../../../server/runtime";
+import { deps, requireOrg, revalidateOrg } from "../../../server/runtime";
 import { flowStartChoices, flowStartDialog, startFromInput, type StartFromInput, type StartResult } from "../../../server/start";
 import type { InputType } from "@clauderon/core";
 
@@ -14,12 +13,12 @@ export async function flowActionAction(_state: FlowFormState, form: FormData): P
   const action = String(form.get("action"));
   if (action === "clone") {
     const result = await cloneMyFlow(deps(org.id), org, member, flowId);
-    revalidatePath("/flows");
+    await revalidateOrg("/flows");
     return result.ok ? { error: null, notice: `Created ${result.name}.`, openFlowId: result.flowId } : { error: result.error, notice: null, openFlowId: null };
   }
   if (action === "delete") {
     const result = await deleteMyFlow(deps(org.id), org, member, flowId);
-    revalidatePath("/flows");
+    await revalidateOrg("/flows");
     return result.ok ? { error: null, notice: "Flow deleted.", openFlowId: null } : { error: result.error, notice: null, openFlowId: null };
   }
   return { error: "Unknown action.", notice: null, openFlowId: null };
@@ -29,7 +28,7 @@ export async function flowActionAction(_state: FlowFormState, form: FormData): P
 export async function createFlowAction(name: string): Promise<CreateFlowResult> {
   const { member, org } = await requireOrg();
   const result = await createMyFlow(deps(org.id), org, member, name);
-  revalidatePath("/flows");
+  await revalidateOrg("/flows");
   return result;
 }
 
@@ -43,8 +42,8 @@ export async function exportFlowAction(flowId: string): Promise<ExportFlowResult
 export async function importFlowAction(text: string): Promise<ImportFlowResult> {
   const { member, org } = await requireOrg();
   const result = await importMyFlow(deps(org.id), org, member, text);
-  revalidatePath("/flows");
-  revalidatePath("/flows/library");
+  await revalidateOrg("/flows");
+  await revalidateOrg("/flows/library");
   return result;
 }
 
@@ -65,6 +64,6 @@ export async function loadFlowStartChoicesAction(projectId: string, type: InputT
 export async function startFromInputAction(input: StartFromInput): Promise<StartResult> {
   const { member, org } = await requireOrg();
   const result = await startFromInput(deps(org.id), org, member, input);
-  revalidatePath("/runs");
+  await revalidateOrg("/runs");
   return result;
 }

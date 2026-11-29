@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../../../../components/org-link";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { isLegacyAgentVersion } from "@clauderon/protocol";

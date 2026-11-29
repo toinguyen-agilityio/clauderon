@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useOrgRouter } from "../../../components/org-link";
 import { Icon } from "../../../components/icons";
-import { useRouter } from "next/navigation";
 import { createContext, use, useState, useTransition, type FormEvent, type ReactNode } from "react";
 
 type Filters = { pending: boolean; target: string | null; go: (href: string) => void };
@@ -11,7 +10,7 @@ const FiltersContext = createContext<Filters>({ pending: false, target: null, go
 
 /** Runs filter changes in one transition, so the page can show them loading until the new rows arrive. */
 export function TicketFilters({ children }: { children: ReactNode }) {
-  const router = useRouter();
+  const router = useOrgRouter();
   const [pending, startTransition] = useTransition();
   const [target, setTarget] = useState<string | null>(null);
   const go = (href: string) => {

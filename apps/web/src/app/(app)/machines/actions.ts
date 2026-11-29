@@ -1,7 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import {
   approveMyPairing,
   checkMyLogins,
@@ -11,7 +10,7 @@ import {
   updateMyAgent,
   type PairingPreview,
 } from "../../../server/machines";
-import { deps, requireMember } from "../../../server/runtime";
+import { deps, requireMember, revalidateOrg, orgRedirect } from "../../../server/runtime";
 
 export type MachineFormState = { error: string | null };
 
@@ -31,15 +30,15 @@ export async function approvePairingAction(_state: PairFormState, form: FormData
   const member = await requireMember();
   const result = await approveMyPairing(deps(), member, String(form.get("code") ?? ""));
   if (!result.ok) return { error: result.error, pairing: null };
-  revalidatePath("/machines", "layout");
-  redirect(`/machines/${result.machineId}`);
+  await revalidateOrg("/machines", "layout");
+  return orgRedirect(`/machines/${result.machineId}`);
 }
 
 export async function checkLoginsAction(_state: MachineFormState, form: FormData): Promise<MachineFormState> {
   const member = await requireMember();
   const result = await checkMyLogins(deps(), member, String(form.get("machineId") ?? ""));
   if (result === "not-found") notFound();
-  revalidatePath("/machines", "layout");
+  await revalidateOrg("/machines", "layout");
   return { error: null };
 }
 
@@ -47,7 +46,7 @@ export async function updateAgentAction(_state: UpdateFormState, form: FormData)
   const member = await requireMember();
   const result = await updateMyAgent(deps(), member, String(form.get("machineId") ?? ""));
   if (result === "not-found") notFound();
-  revalidatePath("/machines", "layout");
+  await revalidateOrg("/machines", "layout");
   return { error: null, asked: true };
 }
 
@@ -60,7 +59,7 @@ export async function setSettingsAction(_state: SettingsFormState, form: FormDat
     slots: form.get("slots"),
   });
   if (result === "not-found") notFound();
-  revalidatePath("/machines", "layout");
+  await revalidateOrg("/machines", "layout");
   return result.ok ? { error: null, saved: true } : { error: result.error, saved: false };
 }
 
@@ -70,6 +69,6 @@ export async function removeMachineAction(_state: MachineFormState, form: FormDa
   const result = await removeMachine(deps(), member, String(form.get("machineId") ?? ""));
   if (result === "not-found") notFound();
   if (!result.ok) return { error: "The Machine still has Active Runs. Cancel them first, or wait until they end." };
-  revalidatePath("/machines", "layout");
-  redirect("/machines");
+  await revalidateOrg("/machines", "layout");
+  return orgRedirect("/machines");
 }

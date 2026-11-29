@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../../../components/org-link";
 import { useEffect, useState } from "react";
 import { Avatar } from "../../../components/brand";
 import { Icon } from "../../../components/icons";

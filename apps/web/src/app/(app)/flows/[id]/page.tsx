@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../../../../components/org-link";
 import { notFound } from "next/navigation";
 import { editorData } from "../../../../server/flows";
 import { deps, requireOrg } from "../../../../server/runtime";

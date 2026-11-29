@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../../../components/org-link";
 import { Avatar } from "../../../components/brand";
 import { ago, formatTime } from "../../../components/format";
 import { Icon } from "../../../components/icons";

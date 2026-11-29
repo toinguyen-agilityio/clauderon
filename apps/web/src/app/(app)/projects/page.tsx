@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../../../components/org-link";
 import { ago } from "../../../components/format";
 import { Icon } from "../../../components/icons";
 import { tagColor } from "../../../components/state-pill";

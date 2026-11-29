@@ -1,5 +1,5 @@
 import { isActive, renderRetryContext } from "@clauderon/core";
-import Link from "next/link";
+import Link from "../../../../components/org-link";
 import { notFound } from "next/navigation";
 import { Avatar } from "../../../../components/brand";
 import { ago, duration, formatTime, tokens } from "../../../../components/format";
