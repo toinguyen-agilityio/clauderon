@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { and, asc, eq, gt, isNull, sql, type SQL } from "drizzle-orm";
 import pg from "pg";
 import type { Db } from "./client";
+import { joinLegacyOrg } from "./orgs";
 import { allowlistEntry, auditEntry, member, memberAccount, session } from "./schema";
 
 // Sign-in, sessions and the allowlist (spec M0 §7). Web and Gateway both use
@@ -42,12 +43,15 @@ export async function signIn(db: Db, profile: GoogleProfile, operators: readonly
   const email = normalizeEmail(profile.email);
   if (!(await isAllowed(db, email, operators))) return { ok: false, reason: "not-allowed" };
 
-  const [row] = await db
-    .insert(member)
-    .values({ email, name: profile.name, pictureUrl: profile.picture, lastSignInAt: now })
-    .onConflictDoUpdate({ target: member.email, set: { name: profile.name, pictureUrl: profile.picture, lastSignInAt: now } })
-    .returning();
-  return { ok: true, member: row! };
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(member)
+      .values({ email, name: profile.name, pictureUrl: profile.picture, lastSignInAt: now })
+      .onConflictDoUpdate({ target: member.email, set: { name: profile.name, pictureUrl: profile.picture, lastSignInAt: now } })
+      .returning();
+    await joinLegacyOrg(tx, row!.id, isOperator(email, operators) ? "owner" : "member");
+    return { ok: true as const, member: row! };
+  });
 }
 
 /** Ids come from cookies and tickets; a malformed one must not reach a uuid column. */

@@ -8,6 +8,7 @@ export * from "./github-access";
 export * from "./human";
 export * from "./audit";
 export * from "./nodes";
+export * from "./orgs";
 export * from "./machines";
 export * from "./pairings";
 export * from "./projects";
