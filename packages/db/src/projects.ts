@@ -11,13 +11,13 @@ import { batch, project, run, ticket } from "./schema";
 export type Project = typeof project.$inferSelect;
 export type Ticket = typeof ticket.$inferSelect;
 
-export async function listProjects(db: Db): Promise<Project[]> {
-  return db.select().from(project).orderBy(asc(project.owner), asc(project.repo));
+export async function listProjects(db: Db, orgId: string): Promise<Project[]> {
+  return db.select().from(project).where(eq(project.orgId, orgId)).orderBy(asc(project.owner), asc(project.repo));
 }
 
-export async function getProject(db: Db, id: string): Promise<Project | null> {
+export async function getProject(db: Db, orgId: string, id: string): Promise<Project | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const [row] = await db.select().from(project).where(eq(project.id, id));
+  const [row] = await db.select().from(project).where(and(eq(project.id, id), eq(project.orgId, orgId)));
   return row ?? null;
 }
 
@@ -26,17 +26,19 @@ export type EnableResult = { ok: true; project: Project } | { ok: false; reason:
 /** Enables a repository as a Project (PRJ-1), of any owner the app's token reads (PRJ-2). */
 export async function enableProject(
   db: Db,
+  orgId: string,
   actorEmail: string,
   repository: { owner: string; repo: string; baseBranch: string },
 ): Promise<EnableResult> {
   return db.transaction(async (tx) => {
     const [row] = await tx
       .insert(project)
-      .values({ ...repository, enabledByEmail: actorEmail })
+      .values({ ...repository, orgId, enabledByEmail: actorEmail })
       .onConflictDoNothing()
       .returning();
     if (!row) return { ok: false, reason: "exists" } as const;
     await recordAudit(tx, {
+      orgId,
       actorEmail,
       action: "project.enable",
       subjectType: "project",
@@ -58,10 +60,14 @@ export type RemoveProjectResult =
  * locked first, so a Run started meanwhile waits and then fails on its
  * missing Ticket instead of outliving the Project.
  */
-export async function removeProject(db: Db, actorEmail: string, projectId: string): Promise<RemoveProjectResult> {
+export async function removeProject(db: Db, orgId: string, actorEmail: string, projectId: string): Promise<RemoveProjectResult> {
   if (!/^[0-9a-f-]{36}$/i.test(projectId)) return { ok: false, reason: "not-found" };
   return db.transaction(async (tx) => {
-    const [row] = await tx.select().from(project).where(eq(project.id, projectId)).for("update");
+    const [row] = await tx
+      .select()
+      .from(project)
+      .where(and(eq(project.id, projectId), eq(project.orgId, orgId)))
+      .for("update");
     if (!row) return { ok: false, reason: "not-found" } as const;
     const tickets = await tx.select({ id: ticket.id }).from(ticket).where(eq(ticket.projectId, projectId)).for("update");
     const ticketIds = tickets.map((t) => t.id);
@@ -80,6 +86,7 @@ export async function removeProject(db: Db, actorEmail: string, projectId: strin
     await tx.delete(ticket).where(eq(ticket.projectId, projectId));
     await tx.delete(project).where(eq(project.id, projectId));
     await recordAudit(tx, {
+      orgId,
       actorEmail,
       action: "project.remove",
       subjectType: "project",
@@ -186,12 +193,15 @@ export type TicketRunView = { id: string; state: (typeof run.$inferSelect)["stat
 export type TicketWithRuns = Ticket & { runs: TicketRunView[] };
 
 /** Tickets with their Runs, for the derived Ticket Status (TIC-6). */
-export async function listTicketsWithRuns(db: Db, projectId?: string): Promise<TicketWithRuns[]> {
-  const tickets = await db
-    .select()
-    .from(ticket)
-    .where(projectId ? eq(ticket.projectId, projectId) : undefined)
-    .orderBy(asc(ticket.projectId), desc(ticket.number));
+export async function listTicketsWithRuns(db: Db, orgId: string, projectId?: string): Promise<TicketWithRuns[]> {
+  const tickets = (
+    await db
+      .select({ ticket })
+      .from(ticket)
+      .innerJoin(project, eq(project.id, ticket.projectId))
+      .where(and(eq(project.orgId, orgId), projectId ? eq(ticket.projectId, projectId) : undefined))
+      .orderBy(asc(ticket.projectId), desc(ticket.number))
+  ).map((r) => r.ticket);
   if (tickets.length === 0) return [];
   const runs = await db
     .select({ id: run.id, ticketId: run.ticketId, state: run.state, queuedAt: run.queuedAt, pullRequestState: run.pullRequestState })
@@ -207,10 +217,12 @@ export async function listTicketsWithRuns(db: Db, projectId?: string): Promise<T
   return tickets.map((t) => ({ ...t, runs: byTicket.get(t.id) ?? [] }));
 }
 
-export async function getTickets(db: Db, ids: readonly string[]): Promise<Ticket[]> {
+export async function getTickets(db: Db, orgId: string, ids: readonly string[]): Promise<Ticket[]> {
   if (ids.length === 0) return [];
-  return db
-    .select()
+  const rows = await db
+    .select({ ticket })
     .from(ticket)
-    .where(inArray(ticket.id, [...ids]));
+    .innerJoin(project, eq(project.id, ticket.projectId))
+    .where(and(inArray(ticket.id, [...ids]), eq(project.orgId, orgId)));
+  return rows.map((r) => r.ticket);
 }
