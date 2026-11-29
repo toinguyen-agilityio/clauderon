@@ -2,6 +2,7 @@
 
 import NextLink from "next/link";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { slugifyOrgName, type OrgRole } from "@clauderon/core";
 import { acceptAction, createOrgAction, declineAction, type OrgFormState } from "../app/org-actions";
 import { closeOnBackdrop } from "./dialog";
@@ -193,7 +194,8 @@ export function OrgSwitcher({ current, orgs, invitations }: { current: Org; orgs
           <path d="M7 9l5-5 5 5M7 15l5 5 5-5" />
         </svg>
       </button>
-      {open && (
+      {open &&
+        createPortal(
         <>
           <div className="org-scrim" onClick={() => setOpen(false)} aria-hidden />
           <section ref={panelRef} className="org-panel" role="dialog" aria-labelledby={titleId}>
@@ -243,7 +245,8 @@ export function OrgSwitcher({ current, orgs, invitations }: { current: Org; orgs
               </NextLink>
             </div>
           </section>
-        </>
+        </>,
+        document.body,
       )}
       <NewOrgDialog dialogRef={newRef} />
     </>
