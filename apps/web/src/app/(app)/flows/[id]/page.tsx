@@ -1,16 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { editorData } from "../../../../server/flows";
-import { deps, requireMember } from "../../../../server/runtime";
+import { deps, requireOrg } from "../../../../server/runtime";
 import { FlowEditor } from "./flow-editor";
 
 export const dynamic = "force-dynamic";
 
 export default async function FlowPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireMember();
+  const { org } = await requireOrg();
   const { id } = await params;
   // A malformed id is simply not a Flow.
-  const data = /^[0-9a-f-]{36}$/i.test(id) ? await editorData(deps(), id) : null;
+  const data = /^[0-9a-f-]{36}$/i.test(id) ? await editorData(deps(org.id), org, id) : null;
   if (!data) notFound();
 
   // The editor runs edge to edge; why it is read-only floats over the canvas.

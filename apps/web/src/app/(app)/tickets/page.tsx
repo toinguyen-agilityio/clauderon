@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { getMachineOfMember } from "@clauderon/db";
-import { deps, requireMember } from "../../../server/runtime";
+import { deps, requireOrg } from "../../../server/runtime";
 import { TICKET_SORTS, ticketViewParam, viewTickets, type TicketView } from "../../../server/tickets";
 import { Icon } from "../../../components/icons";
 import { ago } from "../../../components/format";
@@ -20,15 +20,15 @@ const VIEWS: TicketView[] = ["Open", "Closed"];
 type Search = { project?: string; q?: string; status?: string; page?: string; size?: string; sort?: string; dir?: string };
 
 export default async function TicketsPage({ searchParams }: { searchParams: Promise<Search> }) {
-  const member = await requireMember();
+  const { member, org } = await requireOrg();
   const search = await searchParams;
   // Open Tickets by default: every issue still open on GitHub, whatever its Runs.
   const view = ticketViewParam(search.status);
   // Render from the database; TicketsSync pulls GitHub afterwards (at most once a minute per Project).
   const paging = parsePaging(search);
   const [{ projects, all, views, rows, listed, page }, machine] = await Promise.all([
-    viewTickets(deps(), { projectId: search.project, q: search.q, view }, paging, parseSort(search, TICKET_SORTS)),
-    getMachineOfMember(deps().db, member.id),
+    viewTickets(deps(org.id), org, { projectId: search.project, q: search.q, view }, paging, parseSort(search, TICKET_SORTS)),
+    getMachineOfMember(deps(org.id).db, member.id),
   ]);
   const href = (change: Search) => {
     // A new filter starts again at page 1; the page size stays.

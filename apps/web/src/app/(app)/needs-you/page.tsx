@@ -7,7 +7,7 @@ import { KeepOpen, NeedsYouRefresh } from "../../../components/needs-you-live";
 import { OutputValue } from "../../../components/output-value";
 import { OType } from "../../../components/state-pill";
 import { viewNeedsYou, type NeedsYouItem } from "../../../server/runs";
-import { deps, requireMember } from "../../../server/runtime";
+import { deps, requireOrg } from "../../../server/runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -27,8 +27,8 @@ const KIND: Record<NeedsYouItem["kind"], { label: string; open: string; icon: Re
  * all Runs, oldest first, each with its inline form. Any Member may respond.
  */
 export default async function NeedsYouPage() {
-  await requireMember();
-  const items = await viewNeedsYou(deps());
+  const { org } = await requireOrg();
+  const items = await viewNeedsYou(deps(org.id), org);
   const oldest = items[0];
 
   return (

@@ -14,19 +14,19 @@ import { MobileShell } from "../../components/mobile-shell";
 import { SideNav } from "../../components/side-nav";
 import { parseCollapsed, SIDEBAR_COOKIE } from "../../components/sidebar-state";
 import { needsYouCount } from "../../server/runs";
-import { deps, gatewayUrl, requireMember } from "../../server/runtime";
+import { deps, gatewayUrl, requireOrg } from "../../server/runtime";
 import { appVersion } from "../../server/version";
 
 /** The signed-in shell of the prototype: left rail, work area on the right. */
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const member = await requireMember();
-  const needsYou = await needsYouCount(deps());
+  const { member, org } = await requireOrg();
+  const needsYou = await needsYouCount(deps(org.id), org);
   const collapsed = parseCollapsed((await cookies()).get(SIDEBAR_COOKIE)?.value);
 
   return (
     <ShellSocketProvider gatewayUrl={gatewayUrl()}>
     <NotificationsProvider>
-    <TourProvider isOperator={isOperator(member.email, deps().operators)} loadFacts={tourFactsAction}>
+    <TourProvider isOperator={isOperator(member.email, deps(org.id).operators)} loadFacts={tourFactsAction}>
     <div className="shell">
       <NeedsYouProvider initial={needsYou} load={needsYouAction}>
       <MobileShell needsYou={needsYou} collapsed={collapsed}>

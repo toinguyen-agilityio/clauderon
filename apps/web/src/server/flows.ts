@@ -21,7 +21,7 @@ import {
   type FlowGraphInput,
   type FlowLock,
 } from "@clauderon/db";
-import type { AppDeps, Viewer } from "./deps";
+import type { AppDeps, Viewer, OrgContext } from "./deps";
 import { copyName } from "../app/(app)/flows/library/library-view";
 import { layerOf } from "../app/(app)/flows/[id]/flow-layout";
 
@@ -59,11 +59,12 @@ export type FlowView = {
 };
 
 /** Samples and Flows, each with its Node count, problems and the Run that locks it. */
-export async function viewFlows(deps: AppDeps) {
-  const [rows, library] = await Promise.all([listFlowRows(deps.db), loadLibrary(deps.db)]);
+export async function viewFlows(deps: AppDeps, org: OrgContext) {
+  const [rows, library] = await Promise.all([listFlowRows(deps.db, org.id), loadLibrary(deps.db, org.id)]);
+  // Samples are read-only and shared by every Organization: no lock, which would name another's Run.
   const locks = await flowLocks(
     deps.db,
-    rows.map((r) => r.id),
+    rows.filter((r) => !r.isSample).map((r) => r.id),
   );
   const flows: FlowView[] = [];
   const libraryById = new Map(library.map((n) => [n.id, n]));
@@ -97,10 +98,10 @@ export async function viewFlows(deps: AppDeps) {
 export type CloneFlowResult = { ok: true; flowId: string; name: string } | { ok: false; error: string };
 
 /** Clone (FLW-8): any Member; a locked Flow can be cloned. Audit `flow.create`. */
-export async function cloneMyFlow(deps: AppDeps, viewer: Viewer, flowId: string): Promise<CloneFlowResult> {
-  const copy = await cloneFlow(deps.db, flowId, viewer.email, deps.clock.now());
+export async function cloneMyFlow(deps: AppDeps, org: OrgContext, viewer: Viewer, flowId: string): Promise<CloneFlowResult> {
+  const copy = await cloneFlow(deps.db, org.id, flowId, viewer.email, deps.clock.now());
   if (!copy) return { ok: false, error: "That Flow no longer exists." };
-  await recordAudit(deps.db, { actorEmail: viewer.email, action: "flow.create", subjectType: "flow", subjectId: copy.id, detail: { clonedFrom: flowId, versionId: copy.versionId } });
+  await recordAudit(deps.db, { orgId: org.id, actorEmail: viewer.email, action: "flow.create", subjectType: "flow", subjectId: copy.id, detail: { clonedFrom: flowId, versionId: copy.versionId } });
   return { ok: true, flowId: copy.id, name: copy.name };
 }
 
@@ -110,21 +111,21 @@ export type CreateFlowResult = { ok: true; flowId: string; name: string } | { ok
  * New Flow (FLW-9): any Member; it starts with the Ticket Input Node placed. A name already
  * taken becomes "Copy of <name>" so two Flows are not confused. Audit `flow.create`.
  */
-export async function createMyFlow(deps: AppDeps, viewer: Viewer, rawName: string): Promise<CreateFlowResult> {
+export async function createMyFlow(deps: AppDeps, org: OrgContext, viewer: Viewer, rawName: string): Promise<CreateFlowResult> {
   const wanted = String(rawName ?? "").trim().slice(0, 120);
   if (!wanted) return { ok: false, error: "Give the Flow a name." };
-  const names = (await listFlowRows(deps.db)).map((f) => f.name);
+  const names = (await listFlowRows(deps.db, org.id)).map((f) => f.name);
   const name = names.some((x) => x.toLowerCase() === wanted.toLowerCase()) ? copyName(wanted, names) : wanted;
-  const created = await createFlow(deps.db, name, viewer.email, deps.clock.now());
-  await recordAudit(deps.db, { actorEmail: viewer.email, action: "flow.create", subjectType: "flow", subjectId: created.id, detail: { name, versionId: created.versionId } });
+  const created = await createFlow(deps.db, org.id, name, viewer.email, deps.clock.now());
+  await recordAudit(deps.db, { orgId: org.id, actorEmail: viewer.email, action: "flow.create", subjectType: "flow", subjectId: created.id, detail: { name, versionId: created.versionId } });
   return { ok: true, flowId: created.id, name: created.name };
 }
 
 export type DeleteFlowOutcome = { ok: true } | { ok: false; error: string };
 
 /** Delete (FLW-9): any Flow, samples included; refused for locked Flows; ended Runs stay in the history. Audit `flow.delete`. */
-export async function deleteMyFlow(deps: AppDeps, viewer: Viewer, flowId: string): Promise<DeleteFlowOutcome> {
-  const result = await deleteFlow(deps.db, flowId, viewer.email, deps.clock.now());
+export async function deleteMyFlow(deps: AppDeps, org: OrgContext, viewer: Viewer, flowId: string): Promise<DeleteFlowOutcome> {
+  const result = await deleteFlow(deps.db, org.id, flowId, viewer.email, deps.clock.now());
   if (!result.ok) {
     switch (result.reason) {
       case "not-found":
@@ -133,7 +134,7 @@ export async function deleteMyFlow(deps: AppDeps, viewer: Viewer, flowId: string
         return { ok: false, error: `Locked by Run ${result.lock.runId} (${result.lock.state.replaceAll("_", " ")}). It can be deleted when that Run ends.` };
     }
   }
-  await recordAudit(deps.db, { actorEmail: viewer.email, action: "flow.delete", subjectType: "flow", subjectId: flowId, detail: { name: result.name, versionId: result.versionId } });
+  await recordAudit(deps.db, { orgId: org.id, actorEmail: viewer.email, action: "flow.delete", subjectType: "flow", subjectId: flowId, detail: { name: result.name, versionId: result.versionId } });
   return { ok: true };
 }
 
@@ -142,21 +143,21 @@ export type EditorData = {
   library: LibraryNode[];
   graph: Pick<FlowGraphInput, "nodes" | "edges">;
   lock: FlowLock | null;
-  /** Locked Flows open read-only (FLW-7). */
+  /** Locked Flows (FLW-7) and samples (ADR 0013) open read-only. */
   readOnly: boolean;
 };
 
 /** What the canvas editor opens with (spec M2 §3). */
-export async function editorData(deps: AppDeps, flowId: string): Promise<EditorData | null> {
-  const [detail, library] = await Promise.all([loadFlowDetail(deps.db, flowId), loadLibrary(deps.db)]);
+export async function editorData(deps: AppDeps, org: OrgContext, flowId: string): Promise<EditorData | null> {
+  const [detail, library] = await Promise.all([loadFlowDetail(deps.db, org.id, flowId), loadLibrary(deps.db, org.id)]);
   if (!detail) return null;
-  const lock = (await flowLocks(deps.db, [flowId])).get(flowId) ?? null;
+  const lock = detail.flow.isSample ? null : ((await flowLocks(deps.db, [flowId])).get(flowId) ?? null);
   return {
     flow: { id: detail.flow.id, name: detail.flow.name, isSample: detail.flow.isSample },
     library,
     graph: { nodes: detail.nodes, edges: detail.edges },
     lock,
-    readOnly: lock !== null,
+    readOnly: lock !== null || detail.flow.isSample,
   };
 }
 
@@ -195,10 +196,10 @@ export type SaveFlowOutcome = { ok: true; problems: number } | { ok: false; erro
  * Save (FLW-3, FLW-5): stores the graph even with problems, samples included,
  * but a locked Flow is refused on the server (FLW-7). Audit `flow.update`.
  */
-export async function saveMyFlow(deps: AppDeps, viewer: Viewer, flowId: string, raw: FlowGraphInput): Promise<SaveFlowOutcome> {
+export async function saveMyFlow(deps: AppDeps, org: OrgContext, viewer: Viewer, flowId: string, raw: FlowGraphInput): Promise<SaveFlowOutcome> {
   const graph = cleanGraph(raw);
   if (!graph) return { ok: false, error: "That Flow could not be read. Reload the page and try again." };
-  const result = await saveFlow(deps.db, flowId, graph, viewer.email, deps.clock.now());
+  const result = await saveFlow(deps.db, org.id, flowId, graph, viewer.email, deps.clock.now());
   if (!result.ok) {
     switch (result.reason) {
       case "not-found":
@@ -209,9 +210,10 @@ export async function saveMyFlow(deps: AppDeps, viewer: Viewer, flowId: string, 
         return { ok: false, error: "That Flow could not be read. Reload the page and try again." };
     }
   }
-  const library = await loadLibrary(deps.db);
+  const library = await loadLibrary(deps.db, org.id);
   const problems = validateFlow(await loadFlow(deps.db, flowId), library).length;
   await recordAudit(deps.db, {
+    orgId: org.id,
     actorEmail: viewer.email,
     action: "flow.update",
     subjectType: "flow",
@@ -224,10 +226,10 @@ export async function saveMyFlow(deps: AppDeps, viewer: Viewer, flowId: string, 
 export type ExportFlowResult = { ok: true; filename: string; json: string } | { ok: false; error: string };
 
 /** Export (issue #98): any Member, any Flow including samples. The file holds no ids, emails or dates. */
-export async function exportMyFlow(deps: AppDeps, flowId: string): Promise<ExportFlowResult> {
-  const detail = await loadFlowDetail(deps.db, flowId);
+export async function exportMyFlow(deps: AppDeps, org: OrgContext, flowId: string): Promise<ExportFlowResult> {
+  const detail = await loadFlowDetail(deps.db, org.id, flowId);
   if (!detail) return { ok: false, error: "That Flow no longer exists." };
-  const library = new Map((await listLibraryRows(deps.db)).map((n) => [n.id, n]));
+  const library = new Map((await listLibraryRows(deps.db, org.id)).map((n) => [n.id, n]));
   const placements = [...detail.nodes]
     .sort((a, b) => a.y - b.y || a.x - b.x || (a.id < b.id ? -1 : 1))
     .flatMap((p) => {
@@ -253,8 +255,8 @@ const sameDefinition = (a: Definition, b: Definition) =>
  * a name becomes "Copy of <name>", and a Flow whose name is taken becomes "Copy of <name>" too, so
  * nothing is overwritten. Audit `flow.create`.
  */
-export async function importMyFlow(deps: AppDeps, viewer: Viewer, text: string): Promise<ImportFlowResult> {
-  const [rows, flowRows] = await Promise.all([listLibraryRows(deps.db), listFlowRows(deps.db)]);
+export async function importMyFlow(deps: AppDeps, org: OrgContext, viewer: Viewer, text: string): Promise<ImportFlowResult> {
+  const [rows, flowRows] = await Promise.all([listLibraryRows(deps.db, org.id), listFlowRows(deps.db, org.id)]);
   // Samples first, so an Input in the file means the seeded Node of its type.
   const entries = rows.filter((n) => isEntryKind(n.kind)).sort((a, b) => Number(b.isSample) - Number(a.isSample));
   const parsed = parseFlowFile(text, entries);
@@ -272,15 +274,15 @@ export async function importMyFlow(deps: AppDeps, viewer: Viewer, text: string):
   const flowNames = flowRows.map((f) => f.name);
   const name = flowNames.some((x) => x.toLowerCase() === parsed.flow.name.toLowerCase()) ? copyName(parsed.flow.name, flowNames) : parsed.flow.name;
 
-  const created = await importFlow(deps.db, { name, nodes, placements: parsed.flow.placements, edges: parsed.flow.edges }, viewer.email, deps.clock.now());
-  await recordAudit(deps.db, { actorEmail: viewer.email, action: "flow.create", subjectType: "flow", subjectId: created.id, detail: { imported: true, newNodes: created.createdNodes, versionId: created.versionId } });
+  const created = await importFlow(deps.db, org.id, { name, nodes, placements: parsed.flow.placements, edges: parsed.flow.edges }, viewer.email, deps.clock.now());
+  await recordAudit(deps.db, { orgId: org.id, actorEmail: viewer.email, action: "flow.create", subjectType: "flow", subjectId: created.id, detail: { imported: true, newNodes: created.createdNodes, versionId: created.versionId } });
   return { ok: true, flowId: created.id, name: created.name, createdNodes: created.createdNodes };
 }
 
 export type FlowBuildAvailability = { ok: true; machine: string } | { ok: false; reason: string };
 
 /** Whether the viewer's own Machine can draft a Flow now (ADR 0008): Claude runs there, never here. */
-export async function flowBuildAvailability(deps: AppDeps, viewer: Viewer): Promise<FlowBuildAvailability> {
+export async function flowBuildAvailability(deps: AppDeps, org: OrgContext, viewer: Viewer): Promise<FlowBuildAvailability> {
   const machine = await getMachineOfMember(deps.db, viewer.id);
   if (!machine?.tokenHash) return { ok: false, reason: "Pair your Machine first: Claude runs on your own computer." };
   if (!isMachineReady(machine)) return { ok: false, reason: "Your Machine is not ready. Open Machines to see why." };
@@ -326,8 +328,8 @@ export type FlowHistoryView = {
 };
 
 /** A Flow's history, newest first; also for a deleted Flow. Null when no version of this id was ever recorded. */
-export async function viewFlowHistory(deps: AppDeps, flowId: string): Promise<FlowHistoryView | null> {
-  const [list, exists] = await Promise.all([listFlowHistory(deps.db, flowId), flowExists(deps.db, flowId)]);
+export async function viewFlowHistory(deps: AppDeps, org: OrgContext, flowId: string): Promise<FlowHistoryView | null> {
+  const [list, exists] = await Promise.all([listFlowHistory(deps.db, org.id, flowId), flowExists(deps.db, flowId)]);
   if (list.length === 0) return null;
   const lock = exists ? ((await flowLocks(deps.db, [flowId])).get(flowId) ?? null) : null;
   return {
@@ -436,9 +438,9 @@ export type FlowVersionView = {
 };
 
 /** One version with the graph before and after it. */
-export async function viewFlowVersion(deps: AppDeps, flowId: string, versionId: string): Promise<FlowVersionView | null> {
-  const found = await getFlowVersion(deps.db, flowId, versionId);
-  const history = await viewFlowHistory(deps, flowId);
+export async function viewFlowVersion(deps: AppDeps, org: OrgContext, flowId: string, versionId: string): Promise<FlowVersionView | null> {
+  const found = await getFlowVersion(deps.db, org.id, flowId, versionId);
+  const history = await viewFlowHistory(deps, org, flowId);
   const entry = history?.entries.find((e) => e.id === versionId);
   if (!found || !history || !entry) return null;
   // Entries are newest first.
@@ -459,8 +461,8 @@ export async function viewFlowVersion(deps: AppDeps, flowId: string, versionId: 
 export type RestoreOutcome = { ok: true } | { ok: false; error: string };
 
 /** Restore (issue #181): any Member; same lock rule as a save (FLW-7). Audit `flow.restore`. */
-export async function restoreMyFlowVersion(deps: AppDeps, viewer: Viewer, flowId: string, versionId: string): Promise<RestoreOutcome> {
-  const result = await restoreFlowVersion(deps.db, flowId, versionId, viewer.email, deps.clock.now());
+export async function restoreMyFlowVersion(deps: AppDeps, org: OrgContext, viewer: Viewer, flowId: string, versionId: string): Promise<RestoreOutcome> {
+  const result = await restoreFlowVersion(deps.db, org.id, flowId, versionId, viewer.email, deps.clock.now());
   if (!result.ok) {
     switch (result.reason) {
       case "not-found":
@@ -471,14 +473,14 @@ export async function restoreMyFlowVersion(deps: AppDeps, viewer: Viewer, flowId
         return { ok: false, error: "That version could not be restored. Clone it instead." };
     }
   }
-  await recordAudit(deps.db, { actorEmail: viewer.email, action: "flow.restore", subjectType: "flow", subjectId: flowId, detail: { restoredFromVersionId: versionId, versionId: result.versionId } });
+  await recordAudit(deps.db, { orgId: org.id, actorEmail: viewer.email, action: "flow.restore", subjectType: "flow", subjectId: flowId, detail: { restoredFromVersionId: versionId, versionId: result.versionId } });
   return { ok: true };
 }
 
 /** Clone a version of a deleted Flow into a new Flow (issue #181). Audit `flow.create`. */
-export async function cloneMyDeletedFlow(deps: AppDeps, viewer: Viewer, flowId: string, versionId: string): Promise<CloneFlowResult> {
-  const copy = await cloneFlowVersion(deps.db, flowId, versionId, viewer.email, deps.clock.now());
+export async function cloneMyDeletedFlow(deps: AppDeps, org: OrgContext, viewer: Viewer, flowId: string, versionId: string): Promise<CloneFlowResult> {
+  const copy = await cloneFlowVersion(deps.db, org.id, flowId, versionId, viewer.email, deps.clock.now());
   if (!copy.ok) return { ok: false, error: "That version no longer exists." };
-  await recordAudit(deps.db, { actorEmail: viewer.email, action: "flow.create", subjectType: "flow", subjectId: copy.id, detail: { clonedFrom: flowId, versionId: copy.versionId } });
+  await recordAudit(deps.db, { orgId: org.id, actorEmail: viewer.email, action: "flow.create", subjectType: "flow", subjectId: copy.id, detail: { clonedFrom: flowId, versionId: copy.versionId } });
   return { ok: true, flowId: copy.id, name: copy.name };
 }

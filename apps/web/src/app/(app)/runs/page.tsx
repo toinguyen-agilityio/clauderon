@@ -9,7 +9,7 @@ import { parseSort } from "../../../components/sorting";
 import { RUN_SORTS, type RunSort } from "@clauderon/db";
 import { outputColor, runStateLook, StatePill, tagColor } from "../../../components/state-pill";
 import { parseRunFilters, viewRuns } from "../../../server/runs";
-import { deps, requireMember } from "../../../server/runtime";
+import { deps, requireOrg } from "../../../server/runtime";
 import { FilterSelect } from "./filters";
 
 export const dynamic = "force-dynamic";
@@ -28,11 +28,11 @@ const STATE_OPTIONS = [
 ].map(([value, label]) => ({ value: value!, label: label! }));
 
 export default async function RunsPage({ searchParams }: { searchParams: Promise<Search> }) {
-  await requireMember();
+  const { org } = await requireOrg();
   const search = await searchParams;
   const paging = parsePaging(search);
   const filters = parseRunFilters(search);
-  const { rows, total, page, counts, flows, machines } = await viewRuns(deps(), filters, paging.page, paging.size, parseSort(search, RUN_SORTS) as RunSort | undefined);
+  const { rows, total, page, counts, flows, machines } = await viewRuns(deps(org.id), org, filters, paging.page, paging.size, parseSort(search, RUN_SORTS) as RunSort | undefined);
   const now = new Date();
   const href = (change: Search) => {
     const query = new URLSearchParams(Object.entries({ ...search, ...change }).filter(([, v]) => v) as [string, string][]);

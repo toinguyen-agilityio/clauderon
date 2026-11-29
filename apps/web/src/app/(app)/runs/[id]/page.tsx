@@ -6,7 +6,7 @@ import { ago, duration, formatTime, tokens } from "../../../../components/format
 import { Icon } from "../../../../components/icons";
 import { runStateLook, StatePill } from "../../../../components/state-pill";
 import { viewRun } from "../../../../server/runs";
-import { deps, requireMember } from "../../../../server/runtime";
+import { deps, requireOrg } from "../../../../server/runtime";
 import { DISK_ADVICE, diskFree } from "../../machines/machine-parts";
 import { CancelRun } from "./cancel-run";
 import { RunLive } from "./run-live";
@@ -15,8 +15,8 @@ export const dynamic = "force-dynamic";
 
 export default async function RunPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const member = await requireMember();
-  const run = await viewRun(deps(), id);
+  const { member, org } = await requireOrg();
+  const run = await viewRun(deps(org.id), org, id);
   if (run === "not-found") notFound();
   const r = run.run;
   const now = new Date();

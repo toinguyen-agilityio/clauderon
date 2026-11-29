@@ -7,7 +7,7 @@ import {
   getMachineOfMember,
   isOperator,
   listMachines,
-  listProjects,
+  listAllProjects,
   queuedRuns,
   recordAudit,
   slotRuns,
@@ -42,7 +42,7 @@ const view = (machine: MachineRow, viewer: Viewer): Omit<MachineView, "queue"> =
 
 /** The Machines page: every Member's Machine, the viewer's first. */
 export async function viewMachines(deps: AppDeps, viewer: Viewer) {
-  const [rows, projects] = await Promise.all([listMachines(deps.db), listProjects(deps.db)]);
+  const [rows, projects] = await Promise.all([listMachines(deps.db), listAllProjects(deps.db)]);
   const [queues, keyOf] = [await queuedRuns(deps.db, rows.map((m) => m.id)), ticketKeys(projects)];
   const machines = rows.map((m) => ({
     ...view(m, viewer),
@@ -60,7 +60,7 @@ export async function viewMachine(deps: AppDeps, viewer: Viewer, machineId: stri
   const { machines } = await viewMachines(deps, viewer);
   const machine = machines.find((m) => m.id === machineId);
   if (!machine) return "not-found" as const;
-  const [running, projects] = await Promise.all([slotRuns(deps.db, [machine.id]), listProjects(deps.db)]);
+  const [running, projects] = await Promise.all([slotRuns(deps.db, [machine.id]), listAllProjects(deps.db)]);
   const keyOf = ticketKeys(projects);
   const using = (running.get(machine.id) ?? []).map((r, i) => ({ ...r, position: i + 1, key: keyOf(r.projectId, r.ticketNumber) }));
   return { machine, using, canRemove: canRemoveMachine(deps, viewer, machine) };

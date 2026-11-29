@@ -12,7 +12,7 @@ import {
   sealAttachment,
   startBatch,
 } from "@clauderon/db";
-import type { AppDeps, Viewer } from "./deps";
+import type { AppDeps, Viewer, OrgContext } from "./deps";
 
 // The Start dialog and Batch creation (spec M1 §4.1).
 
@@ -21,8 +21,8 @@ const FLOW_DELETED = "That Flow was deleted just now. Pick another.";
 const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 
 /** Flows without problems (RUN-1): only those can start Runs. */
-export async function startableFlows(deps: AppDeps) {
-  const [flows, library] = await Promise.all([listFlows(deps.db), loadLibrary(deps.db)]);
+export async function startableFlows(deps: AppDeps, org: OrgContext) {
+  const [flows, library] = await Promise.all([listFlows(deps.db, org.id), loadLibrary(deps.db, org.id)]);
   const kinds = new Map(library.map((n) => [n.id, n.kind]));
   const byId = new Map(library.map((n) => [n.id, n]));
   const ok = [];
@@ -40,12 +40,12 @@ export async function startableFlows(deps: AppDeps) {
   return ok;
 }
 
-async function keysFor(deps: AppDeps) {
-  return ticketKeys(await listProjects(deps.db));
+async function keysFor(deps: AppDeps, org: OrgContext) {
+  return ticketKeys(await listProjects(deps.db, org.id));
 }
 
 /** The Starter's Machine with Slots and Machine Ready, and where `count` new Runs would land. */
-async function startingMachineView(deps: AppDeps, viewer: Viewer, count: number) {
+async function startingMachineView(deps: AppDeps, org: OrgContext, viewer: Viewer, count: number) {
   const machine = await getMachineOfMember(deps.db, viewer.id);
   const counts = machine ? (await machineRunCounts(deps.db, [machine.id])).get(machine.id)! : null;
   return {
@@ -59,12 +59,12 @@ async function startingMachineView(deps: AppDeps, viewer: Viewer, count: number)
 }
 
 /** What the dialog shows: Flows, the Starter's Machine with Slots and Machine Ready, author warnings. */
-export async function startDialog(deps: AppDeps, viewer: Viewer, ticketIds: readonly string[]) {
+export async function startDialog(deps: AppDeps, org: OrgContext, viewer: Viewer, ticketIds: readonly string[]) {
   const [flows, mine, tickets, keyOf] = await Promise.all([
-    startableFlows(deps).then((all) => all.filter((f) => f.inputType === "issue")),
-    startingMachineView(deps, viewer, ticketIds.length),
-    getTickets(deps.db, ticketIds),
-    keysFor(deps),
+    startableFlows(deps, org).then((all) => all.filter((f) => f.inputType === "issue")),
+    startingMachineView(deps, org, viewer, ticketIds.length),
+    getTickets(deps.db, org.id, ticketIds),
+    keysFor(deps, org),
   ]);
   return {
     flows,
@@ -81,7 +81,7 @@ export type StartInput = { flowId: string; ticketIds: readonly string[]; extraIn
 export type StartResult = { ok: true; batchId: string; runIds: string[] } | { ok: false; error: string; machinePage?: string };
 
 /** The Starter's Machine, once it is paired with both logins as last checked (POD-5). */
-async function startingMachine(deps: AppDeps, viewer: Viewer) {
+async function startingMachine(deps: AppDeps, org: OrgContext, viewer: Viewer) {
   const machine = await getMachineOfMember(deps.db, viewer.id);
   if (!machine?.tokenHash) return { ok: false as const, error: "You have no paired Machine yet.", machinePage: "/machines" };
   const machinePage = `/machines/${machine.id}`;
@@ -97,29 +97,30 @@ async function startingMachine(deps: AppDeps, viewer: Viewer) {
  * logins as last checked (POD-5); an offline Machine accepts the Batch and its
  * Runs wait.
  */
-export async function startRuns(deps: AppDeps, viewer: Viewer, input: StartInput): Promise<StartResult> {
+export async function startRuns(deps: AppDeps, org: OrgContext, viewer: Viewer, input: StartInput): Promise<StartResult> {
   const ticketIds = [...new Set(input.ticketIds)];
   if (ticketIds.length === 0) return { ok: false, error: "Select at least one Ticket." };
 
-  const ready = await startingMachine(deps, viewer);
+  const ready = await startingMachine(deps, org, viewer);
   if (!ready.ok) return ready;
   const { machine } = ready;
 
-  const flow = (await startableFlows(deps)).find((f) => f.id === input.flowId && f.inputType === "issue");
+  const flow = (await startableFlows(deps, org)).find((f) => f.id === input.flowId && f.inputType === "issue");
   if (!flow) return { ok: false, error: "Pick a Flow without problems." };
-  const tickets = await getTickets(deps.db, ticketIds);
+  const tickets = await getTickets(deps.db, org.id, ticketIds);
   if (tickets.length !== ticketIds.length) return { ok: false, error: "A selected Ticket no longer exists." };
   const flowSnapshot = await buildFlowSnapshot(deps.db, input.flowId);
   if (!flowSnapshot) return { ok: false, error: "Pick a Flow without problems." };
 
   const result = await startBatch(
     deps.db,
-    { flowId: input.flowId, flowSnapshot, starter: viewer, machineId: machine.id, extraInstructions: input.extraInstructions.trim(), ticketIds },
+    { orgId: org.id, flowId: input.flowId, flowSnapshot, starter: viewer, machineId: machine.id, extraInstructions: input.extraInstructions.trim(), ticketIds },
     deps.clock.now(),
   );
   if (!result.ok && result.reason === "flow-deleted") return { ok: false, error: FLOW_DELETED };
+  if (!result.ok && result.reason === "not-found") return { ok: false, error: "A selected Ticket no longer exists." };
   if (!result.ok) {
-    const keyOf = await keysFor(deps);
+    const keyOf = await keysFor(deps, org);
     const ticket = tickets.find((t) => t.id === result.ticketId);
     const active = result.runId ? await getRun(deps.db, result.runId) : null;
     const key = ticket ? keyOf(ticket.projectId, ticket.number) : "A Ticket";
@@ -132,8 +133,8 @@ export async function startRuns(deps: AppDeps, viewer: Viewer, input: StartInput
 }
 
 /** The form for a Flow that starts from something other than a Ticket. */
-export async function flowStartDialog(deps: AppDeps, flowId: string) {
-  const [flow, projects] = await Promise.all([startableFlows(deps).then((all) => all.find((f) => f.id === flowId && f.inputType !== "issue")), listProjects(deps.db)]);
+export async function flowStartDialog(deps: AppDeps, org: OrgContext, flowId: string) {
+  const [flow, projects] = await Promise.all([startableFlows(deps, org).then((all) => all.find((f) => f.id === flowId && f.inputType !== "issue")), listProjects(deps.db, org.id)]);
   if (!flow) return null;
   return { flow: { id: flow.id, name: flow.name, inputType: flow.inputType }, projects: projects.map((p) => ({ id: p.id, name: `${p.owner}/${p.repo}`, baseBranch: p.baseBranch })) };
 }
@@ -141,8 +142,8 @@ export async function flowStartDialog(deps: AppDeps, flowId: string) {
 export type FlowStartChoice = { value: string; label: string };
 
 /** What a branch or pull-request Input can pick from in a Project. */
-export async function flowStartChoices(deps: AppDeps, projectId: string, type: InputType): Promise<FlowStartChoice[]> {
-  const project = (await listProjects(deps.db)).find((p) => p.id === projectId);
+export async function flowStartChoices(deps: AppDeps, org: OrgContext, projectId: string, type: InputType): Promise<FlowStartChoice[]> {
+  const project = (await listProjects(deps.db, org.id)).find((p) => p.id === projectId);
   if (!project) return [];
   if (type === "branch") return (await deps.github.listBranches(project.owner, project.repo)).map((b) => ({ value: b, label: b }));
   if (type === "pull-request") {
@@ -166,7 +167,7 @@ export type StartFromInput = {
 export type StartFromInputOptions = { /** Seals attached files; needed when there are any. */ sessionSecret?: string };
 
 /** The picked branch or pull request must exist on GitHub; its URL comes from there, not the browser. */
-async function resolveInput(deps: AppDeps, project: { owner: string; repo: string }, type: InputType, value: string): Promise<{ ok: true; input: RunInput } | { ok: false; error: string }> {
+async function resolveInput(deps: AppDeps, org: OrgContext, project: { owner: string; repo: string }, type: InputType, value: string): Promise<{ ok: true; input: RunInput } | { ok: false; error: string }> {
   if (type === "branch") {
     const check = checkRunInput(type, { branch: value });
     if (!check.ok) return check;
@@ -197,12 +198,12 @@ function textInput(input: StartFromInput): { ok: true; value: string; files: { n
 }
 
 /** Start without a Ticket: one Run in its own Batch, in the Project the Starter picked. */
-export async function startFromInput(deps: AppDeps, viewer: Viewer, input: StartFromInput, options: StartFromInputOptions = {}): Promise<StartResult> {
-  const ready = await startingMachine(deps, viewer);
+export async function startFromInput(deps: AppDeps, org: OrgContext, viewer: Viewer, input: StartFromInput, options: StartFromInputOptions = {}): Promise<StartResult> {
+  const ready = await startingMachine(deps, org, viewer);
   if (!ready.ok) return ready;
-  const flow = (await startableFlows(deps)).find((f) => f.id === input.flowId && f.inputType !== "issue");
+  const flow = (await startableFlows(deps, org)).find((f) => f.id === input.flowId && f.inputType !== "issue");
   if (!flow) return { ok: false, error: "Pick a Flow without problems." };
-  const project = (await listProjects(deps.db)).find((p) => p.id === input.projectId);
+  const project = (await listProjects(deps.db, org.id)).find((p) => p.id === input.projectId);
   if (!project) return { ok: false, error: "Pick a Project." };
 
   const text = isTextInputType(flow.inputType);
@@ -214,7 +215,7 @@ export async function startFromInput(deps: AppDeps, viewer: Viewer, input: Start
 
   let resolved: Awaited<ReturnType<typeof resolveInput>>;
   try {
-    resolved = await resolveInput(deps, project, flow.inputType, composed?.ok ? composed.value : input.value);
+    resolved = await resolveInput(deps, org, project, flow.inputType, composed?.ok ? composed.value : input.value);
   } catch {
     return { ok: false, error: "Could not reach GitHub. Try again." };
   }
@@ -225,6 +226,7 @@ export async function startFromInput(deps: AppDeps, viewer: Viewer, input: Start
   const result = await startBatch(
     deps.db,
     {
+      orgId: org.id,
       flowId: input.flowId,
       flowSnapshot,
       starter: viewer,
@@ -248,8 +250,8 @@ export async function startFromInput(deps: AppDeps, viewer: Viewer, input: Start
 }
 
 /** The Start dialog for picked pull requests: the Flows whose Input is a pull request. */
-export async function pullRequestStartDialog(deps: AppDeps, viewer: Viewer, count: number) {
-  const [flows, mine] = await Promise.all([startableFlows(deps).then((all) => all.filter((f) => f.inputType === "pull-request")), startingMachineView(deps, viewer, count)]);
+export async function pullRequestStartDialog(deps: AppDeps, org: OrgContext, viewer: Viewer, count: number) {
+  const [flows, mine] = await Promise.all([startableFlows(deps, org).then((all) => all.filter((f) => f.inputType === "pull-request")), startingMachineView(deps, org, viewer, count)]);
   return { flows, ...mine };
 }
 
@@ -260,16 +262,16 @@ export type StartPullRequestsInput = { flowId: string; pullRequests: readonly Pu
  * Start from the Pull requests page: one Batch with one Run per picked pull request, no Ticket.
  * Each must still be open on GitHub; its URL comes from there, not the browser.
  */
-export async function startFromPullRequests(deps: AppDeps, viewer: Viewer, input: StartPullRequestsInput): Promise<StartResult> {
+export async function startFromPullRequests(deps: AppDeps, org: OrgContext, viewer: Viewer, input: StartPullRequestsInput): Promise<StartResult> {
   const picked = [...new Map(input.pullRequests.map((p) => [`${p.projectId}#${p.number}`, p])).values()];
   if (picked.length === 0) return { ok: false, error: "Select at least one pull request." };
 
-  const ready = await startingMachine(deps, viewer);
+  const ready = await startingMachine(deps, org, viewer);
   if (!ready.ok) return ready;
-  const flow = (await startableFlows(deps)).find((f) => f.id === input.flowId && f.inputType === "pull-request");
+  const flow = (await startableFlows(deps, org)).find((f) => f.id === input.flowId && f.inputType === "pull-request");
   if (!flow) return { ok: false, error: "Pick a Flow without problems." };
 
-  const projects = new Map((await listProjects(deps.db)).map((p) => [p.id, p]));
+  const projects = new Map((await listProjects(deps.db, org.id)).map((p) => [p.id, p]));
   const open = new Map<string, Awaited<ReturnType<AppDeps["github"]["listOpenPullRequests"]>>>();
   try {
     for (const projectId of new Set(picked.map((p) => p.projectId))) {
@@ -294,7 +296,7 @@ export async function startFromPullRequests(deps: AppDeps, viewer: Viewer, input
 
   const result = await startBatch(
     deps.db,
-    { flowId: input.flowId, flowSnapshot, starter: viewer, machineId: ready.machine.id, extraInstructions: input.extraInstructions.trim(), ticketIds: [], direct },
+    { orgId: org.id, flowId: input.flowId, flowSnapshot, starter: viewer, machineId: ready.machine.id, extraInstructions: input.extraInstructions.trim(), ticketIds: [], direct },
     deps.clock.now(),
   );
   if (!result.ok) return { ok: false, error: "The Runs could not start." };
@@ -307,7 +309,7 @@ export async function startFromPullRequests(deps: AppDeps, viewer: Viewer, input
  * `extraInstructions`, one `link` per link and one `file` per attached file. The limits are
  * checked on the files' sizes before any is read.
  */
-export async function startFromForm(deps: AppDeps, viewer: Viewer, flowId: string, form: FormData, sessionSecret: string): Promise<StartResult> {
+export async function startFromForm(deps: AppDeps, org: OrgContext, viewer: Viewer, flowId: string, form: FormData, sessionSecret: string): Promise<StartResult> {
   const field = (name: string) => {
     const value = form.get(name);
     return typeof value === "string" ? value : "";
@@ -317,5 +319,5 @@ export async function startFromForm(deps: AppDeps, viewer: Viewer, flowId: strin
   if (!checked.ok) return checked;
   const files = await Promise.all(uploads.map(async (f) => ({ name: f.name, data: Buffer.from(await f.arrayBuffer()) })));
   const links = form.getAll("link").filter((l): l is string => typeof l === "string");
-  return startFromInput(deps, viewer, { flowId, projectId: field("projectId"), value: field("value"), extraInstructions: field("extraInstructions"), links, files }, { sessionSecret });
+  return startFromInput(deps, org, viewer, { flowId, projectId: field("projectId"), value: field("value"), extraInstructions: field("extraInstructions"), links, files }, { sessionSecret });
 }

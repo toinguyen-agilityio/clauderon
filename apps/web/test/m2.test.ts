@@ -7,18 +7,21 @@ import {
   memberRow,
   machineRow,
   projectRow,
+  ownFlowId,
   sampleFlowId,
-  startSampleBatch,
   ticketRow,
+  orgContext,
   type TestDatabase,
 } from "@clauderon/testing";
-import type { AppDeps } from "../src/server/deps";
+import type { AppDeps, OrgContext } from "../src/server/deps";
 import { cloneMyFlow, createMyFlow, deleteMyFlow, editorData, exportMyFlow, importMyFlow, saveMyFlow, viewFlows } from "../src/server/flows";
 import { startDialog } from "../src/server/start";
 import { cloneMyNode, createMyNode, deleteMyNode, exportMyNodes, importMyNodes, updateMyNode, viewLibrary } from "../src/server/library";
 
 let test: TestDatabase;
 let db: Db;
+/** The Organization the tests work in: Acme, as an Owner unless a test says otherwise. */
+let org: OrgContext;
 let deps: AppDeps;
 let commands: GatewayCommand[];
 
@@ -28,6 +31,7 @@ beforeAll(async () => {
 });
 afterAll(() => test.drop());
 beforeEach(async () => {
+  org = await orgContext(db);
   await db.execute(sql`truncate member, machine, pairing, project, ticket, batch, run, attempt, output, audit_entry, flow, flow_version, node cascade`);
   commands = [];
   deps = {
@@ -47,14 +51,20 @@ async function withRun(flowId: string) {
   const machine = await machineRow(db, ann.id);
   const project = await projectRow(db);
   const ticket = await ticketRow(db, project.id, 1);
-  await startSampleBatch(db, ann, machine.id, [ticket.id], new Date("2026-11-16T09:00:00Z"), "");
+  const { buildFlowSnapshot, startBatch } = await import("@clauderon/db");
+  const started = await startBatch(
+    db,
+    { orgId: org.id, flowId, flowSnapshot: (await buildFlowSnapshot(db, flowId))!, starter: ann, machineId: machine.id, extraInstructions: "", ticketIds: [ticket.id] },
+    new Date("2026-11-16T09:00:00Z"),
+  );
+  if (!started.ok) throw new Error("start failed");
   return { ann, flowId };
 }
 
 describe("Flows page (spec M2 §2)", () => {
   it("lists samples apart from Flows, each with Node count and no problems", async () => {
     await sampleFlowId(db);
-    const { samples, flows } = await viewFlows(deps);
+    const { samples, flows } = await viewFlows(deps, org);
     expect(samples.map((f) => f.name).sort()).toEqual(["Basic ticket delivery", "Plan and deliver"]);
     expect(flows).toEqual([]);
     expect(samples.map((f) => [f.name, f.isSample, f.problems, f.nodeCount, f.lock])).toEqual([[expect.any(String), true, 0, expect.any(Number), null], [expect.any(String), true, 0, expect.any(Number), null]]);
@@ -72,22 +82,22 @@ describe("Flows page (spec M2 §2)", () => {
   });
 
   it("cloning the same Flow again names the copies '(copy 2)', '(copy 3)', so no two cloned Flows share a name", async () => {
-    const flowId = await sampleFlowId(db);
+    const flowId = await ownFlowId(db, org.id);
     const ann = await memberRow(db, "ann@example.com");
     const names: string[] = [];
     for (let i = 0; i < 3; i++) {
-      const copy = await cloneMyFlow(deps, ann, flowId);
+      const copy = await cloneMyFlow(deps, org, ann, flowId);
       if (!copy.ok) throw new Error("clone failed");
       names.push(copy.name);
     }
     expect(names).toEqual(["Basic ticket delivery (copy)", "Basic ticket delivery (copy 2)", "Basic ticket delivery (copy 3)"]);
   });
 
-  it("T2-7: clone copies the placements and edges into an editable Flow named '<name> (copy)'; a sample can be deleted too", async () => {
+  it("T2-7: clone copies the placements and edges into an editable Flow named '<name> (copy)'; a sample cannot be deleted (ADR 0013)", async () => {
     const flowId = await sampleFlowId(db);
     const ann = await memberRow(db, "ann@example.com");
     const nodesBefore = (await db.select().from(schema.node)).length;
-    const copy = await cloneMyFlow(deps, ann, flowId);
+    const copy = await cloneMyFlow(deps, org, ann, flowId);
     if (!copy.ok) throw new Error("clone failed");
     expect(copy.name).toBe("Basic ticket delivery (copy)");
 
@@ -104,15 +114,15 @@ describe("Flows page (spec M2 §2)", () => {
     // Library Nodes are shared, not copied.
     expect(await db.select().from(schema.node)).toHaveLength(nodesBefore);
 
-    expect(await deleteMyFlow(deps, ann, copy.flowId)).toEqual({ ok: true });
-    expect(await deleteMyFlow(deps, ann, flowId)).toEqual({ ok: true });
-    expect(await actions()).toEqual(["flow.create", "flow.delete", "flow.delete"]);
+    expect(await deleteMyFlow(deps, org, ann, copy.flowId)).toEqual({ ok: true });
+    expect(await deleteMyFlow(deps, org, ann, flowId)).toMatchObject({ ok: false });
+    expect(await actions()).toEqual(["flow.create", "flow.delete"]);
   });
 
   it("T2-5: a Flow with an Active Run shows the lock, refuses delete on the server, and can still be cloned", async () => {
     const flowId = await sampleFlowId(db);
     const ann = await memberRow(db, "ann@example.com");
-    const copy = await cloneMyFlow(deps, ann, flowId);
+    const copy = await cloneMyFlow(deps, org, ann, flowId);
     if (!copy.ok) throw new Error("clone failed");
     // A Run of the clone (FLW-7).
     const machine = await machineRow(db, ann.id);
@@ -120,40 +130,40 @@ describe("Flows page (spec M2 §2)", () => {
     const ticket = await ticketRow(db, project.id, 7);
     const { buildFlowSnapshot, startBatch } = await import("@clauderon/db");
     const snapshot = (await buildFlowSnapshot(db, copy.flowId))!;
-    const started = await startBatch(db, { flowId: copy.flowId, flowSnapshot: snapshot, starter: ann, machineId: machine.id, extraInstructions: "", ticketIds: [ticket.id] }, new Date());
+    const started = await startBatch(db, { orgId: org.id, flowId: copy.flowId, flowSnapshot: snapshot, starter: ann, machineId: machine.id, extraInstructions: "", ticketIds: [ticket.id] }, new Date());
     if (!started.ok) throw new Error("start failed");
 
-    const { flows } = await viewFlows(deps);
+    const { flows } = await viewFlows(deps, org);
     expect(flows[0]!.lock).toEqual({ runId: started.runIds[0], state: "queued" });
-    const refused = await deleteMyFlow(deps, ann, copy.flowId);
+    const refused = await deleteMyFlow(deps, org, ann, copy.flowId);
     expect(refused).toMatchObject({ ok: false, error: expect.stringContaining(`Locked by Run ${started.runIds[0]}`) });
-    expect((await cloneMyFlow(deps, ann, copy.flowId)).ok).toBe(true);
-    expect((await viewFlows(deps)).flows).toHaveLength(2);
+    expect((await cloneMyFlow(deps, org, ann, copy.flowId)).ok).toBe(true);
+    expect((await viewFlows(deps, org)).flows).toHaveLength(2);
   });
 
   it("New Flow: starts with the Ticket Node placed, opens editable, and a taken name gets 'Copy of'", async () => {
     await sampleFlowId(db);
     const ann = await memberRow(db, "ann@example.com");
-    expect(await createMyFlow(deps, ann, "   ")).toEqual({ ok: false, error: "Give the Flow a name." });
-    const made = await createMyFlow(deps, ann, "  My flow ");
+    expect(await createMyFlow(deps, org, ann, "   ")).toEqual({ ok: false, error: "Give the Flow a name." });
+    const made = await createMyFlow(deps, org, ann, "  My flow ");
     if (!made.ok) throw new Error("create failed");
     expect(made.name).toBe("My flow");
-    const data = (await editorData(deps, made.flowId))!;
+    const data = (await editorData(deps, org, made.flowId))!;
     expect(data.readOnly).toBe(false);
     expect(data.flow.isSample).toBe(false);
-    const library = await loadLibrary(db);
+    const library = await loadLibrary(db, org.id);
     expect(data.graph.nodes.map((n) => library.find((l) => l.id === n.nodeId)!.kind)).toEqual(["input"]);
     expect(data.graph.edges).toEqual([]);
-    expect(await createMyFlow(deps, ann, "basic TICKET delivery")).toMatchObject({ ok: true, name: "Copy of basic TICKET delivery" });
+    expect(await createMyFlow(deps, org, ann, "basic TICKET delivery")).toMatchObject({ ok: true, name: "Copy of basic TICKET delivery" });
     expect(await actions()).toEqual(["flow.create", "flow.create"]);
   });
 
   it("a failed or interrupted Run still locks its Flow against delete", async () => {
-    const flowId = await sampleFlowId(db);
+    const flowId = await ownFlowId(db, org.id);
     const { ann } = await withRun(flowId);
     for (const state of ["failed", "interrupted"] as const) {
       await db.update(schema.run).set({ state });
-      expect(await deleteMyFlow(deps, ann, flowId)).toMatchObject({ ok: false, error: expect.stringContaining("Locked by Run") });
+      expect(await deleteMyFlow(deps, org, ann, flowId)).toMatchObject({ ok: false, error: expect.stringContaining("Locked by Run") });
     }
     expect(await db.select().from(schema.flow).where(sql`${schema.flow.id} = ${flowId}`)).toHaveLength(1);
   });
@@ -166,7 +176,7 @@ describe("Flows page (spec M2 §2)", () => {
       return done;
     };
     async function setUp() {
-      const flowId = await sampleFlowId(db);
+      const flowId = await ownFlowId(db, org.id);
       const { ann } = await withRun(flowId);
       await db.update(schema.run).set({ state: "succeeded" });
       const [machine] = await db.select().from(schema.machine);
@@ -175,7 +185,7 @@ describe("Flows page (spec M2 §2)", () => {
       const { buildFlowSnapshot, startBatch } = await import("@clauderon/db");
       const flowSnapshot = (await buildFlowSnapshot(db, flowId))!;
       const run = { flowId, flowSnapshot, machineId: machine!.id, starterMemberId: ann.id };
-      const start = () => startBatch(db, { flowId, flowSnapshot, starter: ann, machineId: machine!.id, extraInstructions: "", ticketIds: [ticket.id] }, new Date());
+      const start = () => startBatch(db, { orgId: org.id, flowId, flowSnapshot, starter: ann, machineId: machine!.id, extraInstructions: "", ticketIds: [ticket.id] }, new Date());
       return { flowId, ann, ticket, run, start };
     }
 
@@ -208,7 +218,7 @@ describe("Flows page (spec M2 §2)", () => {
         await held;
       });
       await new Promise((r) => setTimeout(r, 50));
-      const deleting = deleteMyFlow(deps, ann, flowId);
+      const deleting = deleteMyFlow(deps, org, ann, flowId);
       expect(await settled(deleting)).toBe(false);
       release();
       await starting;
@@ -218,21 +228,21 @@ describe("Flows page (spec M2 §2)", () => {
   });
 
   it("a Flow whose Runs have all ended can be deleted, and its Runs stay in the history under its old name", async () => {
-    const flowId = await sampleFlowId(db);
+    const flowId = await ownFlowId(db, org.id);
     const { ann } = await withRun(flowId);
     await db.update(schema.run).set({ state: "succeeded" });
-    const view = await viewFlows(deps);
-    expect(view.samples.find((f) => f.id === flowId)!.runCount).toBe(1);
-    const name = view.samples.find((f) => f.id === flowId)!.name;
+    const view = await viewFlows(deps, org);
+    expect(view.flows.find((f) => f.id === flowId)!.runCount).toBe(1);
+    const name = view.flows.find((f) => f.id === flowId)!.name;
 
-    expect(await deleteMyFlow(deps, ann, flowId)).toEqual({ ok: true });
-    expect((await viewFlows(deps)).samples.some((f) => f.id === flowId)).toBe(false);
+    expect(await deleteMyFlow(deps, org, ann, flowId)).toEqual({ ok: true });
+    expect((await viewFlows(deps, org)).flows.some((f) => f.id === flowId)).toBe(false);
     const runs = await db.select().from(schema.run);
     expect(runs).toHaveLength(1);
     expect(runs[0]!.flowId).toBeNull();
     expect((await db.select().from(schema.batch))[0]!.flowId).toBeNull();
     const { listRuns } = await import("@clauderon/db");
-    expect((await listRuns(db, {})).rows.map((r) => r.flowName)).toEqual([name]);
+    expect((await listRuns(db, org.id, {})).rows.map((r) => r.flowName)).toEqual([name]);
   });
 });
 
@@ -240,48 +250,48 @@ describe("Canvas editor save (spec M2 §3)", () => {
   async function cloneOf(slug: string) {
     const flowId = await sampleFlowId(db, slug);
     const ann = await memberRow(db, "ann@example.com", "Ann");
-    const copy = await cloneMyFlow(deps, ann, flowId);
+    const copy = await cloneMyFlow(deps, org, ann, flowId);
     if (!copy.ok) throw new Error("clone failed");
     return { ann, flowId, copyId: copy.flowId };
   }
 
-  it("a sample opens editable and its save is stored", async () => {
+  it("a sample opens read-only and a save of it is refused (ADR 0013); its clone is the Organization's to edit", async () => {
     const flowId = await sampleFlowId(db);
     const ann = await memberRow(db, "ann@example.com");
-    const data = (await editorData(deps, flowId))!;
-    expect(data.readOnly).toBe(false);
-    expect(await saveMyFlow(deps, ann, flowId, { name: "Edited sample", ...data.graph })).toEqual({ ok: true, problems: 0 });
-    expect((await loadFlowDetail(db, flowId))!.flow).toMatchObject({ name: "Edited sample", isSample: true });
+    const data = (await editorData(deps, org, flowId))!;
+    expect(data.readOnly).toBe(true);
+    expect(await saveMyFlow(deps, org, ann, flowId, { name: "Edited sample", ...data.graph })).toMatchObject({ ok: false });
+    expect((await loadFlowDetail(db, org.id, flowId))!.flow).toMatchObject({ name: "Basic ticket delivery", isSample: true });
   });
 
   it("saves a moved Node and a new name, with an audit entry, and keeps the Flow startable", async () => {
     const { ann, copyId } = await cloneOf("basic-ticket-delivery");
-    const data = (await editorData(deps, copyId))!;
+    const data = (await editorData(deps, org, copyId))!;
     expect(data.readOnly).toBe(false);
     const nodes = data.graph.nodes.map((n, i) => (i === 0 ? { ...n, x: 321, y: 123 } : n));
-    expect(await saveMyFlow(deps, ann, copyId, { name: "My flow", nodes, edges: data.graph.edges })).toEqual({ ok: true, problems: 0 });
-    const saved = (await loadFlowDetail(db, copyId))!;
+    expect(await saveMyFlow(deps, org, ann, copyId, { name: "My flow", nodes, edges: data.graph.edges })).toEqual({ ok: true, problems: 0 });
+    const saved = (await loadFlowDetail(db, org.id, copyId))!;
     expect(saved.flow.name).toBe("My flow");
     expect(saved.nodes.find((n) => n.id === nodes[0]!.id)).toMatchObject({ x: 321, y: 123 });
     expect((await db.select().from(schema.auditEntry)).map((a) => a.action)).toContain("flow.update");
     const ticket = await ticketRow(db, (await projectRow(db)).id, 1);
-    expect((await startDialog(deps, ann, [ticket.id])).flows.map((f) => f.id)).toContain(copyId);
+    expect((await startDialog(deps, org, ann, [ticket.id])).flows.map((f) => f.id)).toContain(copyId);
   });
 
   it("T2-4 (A3): a plan -> issue edge is saved, counts as a problem, and the Start dialog no longer offers the Flow", async () => {
     const { ann, copyId } = await cloneOf("plan-and-deliver");
-    const library = await loadLibrary(db);
-    const data = (await editorData(deps, copyId))!;
+    const library = await loadLibrary(db, org.id);
+    const data = (await editorData(deps, org, copyId))!;
     const placed = (name: string) => data.graph.nodes.find((n) => library.find((l) => l.id === n.nodeId)!.name === name)!;
     const edge = { id: crypto.randomUUID(), fromFlowNodeId: placed("Grill a plan").id, fromOutput: "plan", toFlowNodeId: placed("Code a change").id, toInput: "issue" };
 
-    const result = await saveMyFlow(deps, ann, copyId, { name: data.flow.name, nodes: data.graph.nodes, edges: [...data.graph.edges, edge] });
+    const result = await saveMyFlow(deps, org, ann, copyId, { name: data.flow.name, nodes: data.graph.nodes, edges: [...data.graph.edges, edge] });
     expect(result).toMatchObject({ ok: true });
     expect((result as { problems: number }).problems).toBeGreaterThan(0);
-    const flows = (await viewFlows(deps)).flows;
+    const flows = (await viewFlows(deps, org)).flows;
     expect(flows[0]!.problems).toBeGreaterThan(0);
     const ticket = await ticketRow(db, (await projectRow(db)).id, 1);
-    expect((await startDialog(deps, ann, [ticket.id])).flows.map((f) => f.id)).not.toContain(copyId);
+    expect((await startDialog(deps, org, ann, [ticket.id])).flows.map((f) => f.id)).not.toContain(copyId);
   });
 
   it("T2-5: updating a Flow with an Active Run is refused by the server, naming the Run", async () => {
@@ -291,42 +301,42 @@ describe("Canvas editor save (spec M2 §3)", () => {
     const { buildFlowSnapshot, startBatch } = await import("@clauderon/db");
     const started = await startBatch(
       db,
-      { flowId: copyId, flowSnapshot: (await buildFlowSnapshot(db, copyId))!, starter: ann, machineId: machine.id, extraInstructions: "", ticketIds: [ticket.id] },
+      { orgId: org.id, flowId: copyId, flowSnapshot: (await buildFlowSnapshot(db, copyId))!, starter: ann, machineId: machine.id, extraInstructions: "", ticketIds: [ticket.id] },
       new Date(),
     );
     if (!started.ok) throw new Error("start failed");
-    const data = (await editorData(deps, copyId))!;
+    const data = (await editorData(deps, org, copyId))!;
     expect(data.readOnly).toBe(true);
-    const refused = await saveMyFlow(deps, ann, copyId, { name: "changed", nodes: data.graph.nodes, edges: data.graph.edges });
+    const refused = await saveMyFlow(deps, org, ann, copyId, { name: "changed", nodes: data.graph.nodes, edges: data.graph.edges });
     expect(refused).toMatchObject({ ok: false, error: expect.stringContaining(`Locked by Run ${started.runIds[0]}`) });
-    expect((await loadFlowDetail(db, copyId))!.flow.name).toBe("Basic ticket delivery (copy)");
+    expect((await loadFlowDetail(db, org.id, copyId))!.flow.name).toBe("Basic ticket delivery (copy)");
   });
 
   it("refuses a graph that reuses another Flow's placement ids or is malformed", async () => {
     const { ann, flowId, copyId } = await cloneOf("basic-ticket-delivery");
-    const mine = (await editorData(deps, copyId))!;
-    const theirs = (await editorData(deps, flowId))!;
+    const mine = (await editorData(deps, org, copyId))!;
+    const theirs = (await editorData(deps, org, flowId))!;
     const stolen = [{ ...mine.graph.nodes[0]!, id: theirs.graph.nodes[0]!.id }];
-    expect(await saveMyFlow(deps, ann, copyId, { name: "x", nodes: stolen, edges: [] })).toMatchObject({ ok: false });
-    expect(await saveMyFlow(deps, ann, copyId, { name: "  ", nodes: mine.graph.nodes, edges: mine.graph.edges })).toMatchObject({ ok: false });
-    expect(await saveMyFlow(deps, ann, copyId, { name: "x", nodes: [{ ...mine.graph.nodes[0]!, id: "not-a-uuid" }], edges: [] })).toMatchObject({ ok: false });
+    expect(await saveMyFlow(deps, org, ann, copyId, { name: "x", nodes: stolen, edges: [] })).toMatchObject({ ok: false });
+    expect(await saveMyFlow(deps, org, ann, copyId, { name: "  ", nodes: mine.graph.nodes, edges: mine.graph.edges })).toMatchObject({ ok: false });
+    expect(await saveMyFlow(deps, org, ann, copyId, { name: "x", nodes: [{ ...mine.graph.nodes[0]!, id: "not-a-uuid" }], edges: [] })).toMatchObject({ ok: false });
     // Nothing was changed by the refused saves.
-    expect((await loadFlowDetail(db, copyId))!.nodes).toHaveLength(mine.graph.nodes.length);
+    expect((await loadFlowDetail(db, org.id, copyId))!.nodes).toHaveLength(mine.graph.nodes.length);
   });
 });
 
 describe("Node panel (spec M2 §3, FLW-6)", () => {
   it("saves a label, extra instructions and optional Outputs for a placement", async () => {
-    const flowId = await sampleFlowId(db);
+    const flowId = await ownFlowId(db, org.id);
     const ann = await memberRow(db, "ann@example.com");
-    const copy = await cloneMyFlow(deps, ann, flowId);
+    const copy = await cloneMyFlow(deps, org, ann, flowId);
     if (!copy.ok) throw new Error("clone failed");
-    const library = await loadLibrary(db);
-    const data = (await editorData(deps, copy.flowId))!;
+    const library = await loadLibrary(db, org.id);
+    const data = (await editorData(deps, org, copy.flowId))!;
     const code = data.graph.nodes.find((n) => library.find((l) => l.id === n.nodeId)!.name === "Code a change")!;
     const nodes = data.graph.nodes.map((n) => (n.id === code.id ? { ...n, label: "Write the fix", extraInstructions: "Keep the API.", enabledOptionalOutputs: ["summary"] } : n));
-    expect(await saveMyFlow(deps, ann, copy.flowId, { name: data.flow.name, nodes, edges: data.graph.edges })).toMatchObject({ ok: true });
-    const saved = (await loadFlowDetail(db, copy.flowId))!.nodes.find((n) => n.id === code.id)!;
+    expect(await saveMyFlow(deps, org, ann, copy.flowId, { name: data.flow.name, nodes, edges: data.graph.edges })).toMatchObject({ ok: true });
+    const saved = (await loadFlowDetail(db, org.id, copy.flowId))!.nodes.find((n) => n.id === code.id)!;
     expect(saved).toMatchObject({ label: "Write the fix", extraInstructions: "Keep the API.", enabledOptionalOutputs: ["summary"] });
     // The placement's label reaches a Run's snapshot, and its extra instructions reach the Agent prompt (spec M1 §4.2).
     const { buildFlowSnapshot } = await import("@clauderon/db");
@@ -336,23 +346,23 @@ describe("Node panel (spec M2 §3, FLW-6)", () => {
 
   it("T2-10: turning off an optional Output that has an edge adds a problem, and saving still works", async () => {
     // Plan and deliver already sends the optional `summary` of Code a change to Open a pull request.
-    const flowId = await sampleFlowId(db, "plan-and-deliver");
+    const flowId = await ownFlowId(db, org.id, "plan-and-deliver");
     const ann = await memberRow(db, "ann@example.com");
-    const copy = await cloneMyFlow(deps, ann, flowId);
+    const copy = await cloneMyFlow(deps, org, ann, flowId);
     if (!copy.ok) throw new Error("clone failed");
-    const library = await loadLibrary(db);
-    const data = (await editorData(deps, copy.flowId))!;
+    const library = await loadLibrary(db, org.id);
+    const data = (await editorData(deps, org, copy.flowId))!;
     const code = data.graph.nodes.find((n) => library.find((l) => l.id === n.nodeId)!.name === "Code a change")!;
     expect(code.enabledOptionalOutputs).toEqual(["summary"]);
-    expect(await saveMyFlow(deps, ann, copy.flowId, { name: data.flow.name, nodes: data.graph.nodes, edges: data.graph.edges })).toEqual({ ok: true, problems: 0 });
+    expect(await saveMyFlow(deps, org, ann, copy.flowId, { name: data.flow.name, nodes: data.graph.nodes, edges: data.graph.edges })).toEqual({ ok: true, problems: 0 });
     const off = data.graph.nodes.map((n) => (n.id === code.id ? { ...n, enabledOptionalOutputs: [] } : n));
-    expect(await saveMyFlow(deps, ann, copy.flowId, { name: data.flow.name, nodes: off, edges: data.graph.edges })).toEqual({ ok: true, problems: 1 });
+    expect(await saveMyFlow(deps, org, ann, copy.flowId, { name: data.flow.name, nodes: off, edges: data.graph.edges })).toEqual({ ok: true, problems: 1 });
   });
 });
 
 describe("Export and import a Flow (issue #98)", () => {
   const exported = async (flowId: string) => {
-    const result = await exportMyFlow(deps, flowId);
+    const result = await exportMyFlow(deps, org, flowId);
     if (!result.ok) throw new Error(result.error);
     return result;
   };
@@ -364,21 +374,21 @@ describe("Export and import a Flow (issue #98)", () => {
     expect(filename).toBe("basic-ticket-delivery.flow.json");
     expect(json).not.toContain("ann@example.com");
 
-    const nodesBefore = (await viewLibrary(deps)).length;
-    const result = await importMyFlow(deps, ann, json);
+    const nodesBefore = (await viewLibrary(deps, org)).length;
+    const result = await importMyFlow(deps, org, ann, json);
     if (!result.ok) throw new Error(result.error);
     // The sample already has this name, so the copy gets another; every Node is reused.
     expect(result.name).toBe("Copy of Basic ticket delivery");
     expect(result.createdNodes).toBe(0);
-    expect((await viewLibrary(deps)).length).toBe(nodesBefore);
+    expect((await viewLibrary(deps, org)).length).toBe(nodesBefore);
 
-    const copy = await loadFlowDetail(db, result.flowId);
-    const original = await loadFlowDetail(db, sample);
+    const copy = await loadFlowDetail(db, org.id, result.flowId);
+    const original = await loadFlowDetail(db, org.id, sample);
     expect(copy!.flow.isSample).toBe(false);
     expect(copy!.nodes.map((n) => [n.nodeId, n.label, n.x, n.y]).sort()).toEqual(original!.nodes.map((n) => [n.nodeId, n.label, n.x, n.y]).sort());
     expect(copy!.edges).toHaveLength(original!.edges.length);
-    expect((await viewFlows(deps)).flows.find((f) => f.id === result.flowId)!.problems).toBe(0);
-    expect((await viewFlows(deps)).samples).toHaveLength(2);
+    expect((await viewFlows(deps, org)).flows.find((f) => f.id === result.flowId)!.problems).toBe(0);
+    expect((await viewFlows(deps, org)).samples).toHaveLength(2);
     expect(await actions()).toContain("flow.create");
   });
 
@@ -390,11 +400,11 @@ describe("Export and import a Flow (issue #98)", () => {
     const agent = file.nodes.find((n: { kind: string }) => n.kind === "agent");
     const original = agent.name;
     agent.instructions = "A different prompt.";
-    const result = await importMyFlow(deps, ann, JSON.stringify({ ...file, name: "Brand new flow" }));
+    const result = await importMyFlow(deps, org, ann, JSON.stringify({ ...file, name: "Brand new flow" }));
     if (!result.ok) throw new Error(result.error);
     expect(result.name).toBe("Brand new flow");
     expect(result.createdNodes).toBeGreaterThan(0);
-    const library = await viewLibrary(deps);
+    const library = await viewLibrary(deps, org);
     const made = library.find((n) => n.name === "Copy of " + original);
     expect(made).toMatchObject({ isSample: false, instructions: "A different prompt." });
     // The sample Node is untouched.
@@ -405,21 +415,21 @@ describe("Export and import a Flow (issue #98)", () => {
     const sample = await sampleFlowId(db);
     const ann = await memberRow(db, "ann@example.com");
     const { json } = await exported(sample);
-    const original = await loadFlowDetail(db, sample);
+    const original = await loadFlowDetail(db, org.id, sample);
     await db.execute(sql`truncate flow, flow_version, node cascade`);
-    expect(await viewLibrary(deps)).toHaveLength(0);
+    expect(await viewLibrary(deps, org)).toHaveLength(0);
 
-    const result = await importMyFlow(deps, ann, json);
+    const result = await importMyFlow(deps, org, ann, json);
     if (!result.ok) throw new Error(result.error);
     expect(result.name).toBe("Basic ticket delivery");
-    const library = await viewLibrary(deps);
+    const library = await viewLibrary(deps, org);
     expect(result.createdNodes).toBe(library.length);
     expect(library.filter((n) => n.kind === "input")).toHaveLength(1);
     expect(library.every((n) => !n.isSample)).toBe(true);
-    const copy = await loadFlowDetail(db, result.flowId);
+    const copy = await loadFlowDetail(db, org.id, result.flowId);
     expect(copy!.nodes).toHaveLength(original!.nodes.length);
     expect(copy!.edges).toHaveLength(original!.edges.length);
-    expect((await viewFlows(deps)).flows.find((f) => f.id === result.flowId)!.problems).toBe(0);
+    expect((await viewFlows(deps, org)).flows.find((f) => f.id === result.flowId)!.problems).toBe(0);
   });
 
   it("a Ticket Node that breaks the Ticket contract is refused and nothing is created", async () => {
@@ -428,7 +438,7 @@ describe("Export and import a Flow (issue #98)", () => {
     const file = JSON.parse((await exported(sample)).json);
     file.nodes.find((n: { kind: string }) => n.kind === "input").outputs = [{ name: "shot", type: "screenshot", optional: false }];
     await db.execute(sql`truncate flow, flow_version, node cascade`);
-    expect(await importMyFlow(deps, ann, JSON.stringify(file))).toMatchObject({ ok: false });
+    expect(await importMyFlow(deps, org, ann, JSON.stringify(file))).toMatchObject({ ok: false });
     expect(await db.select().from(schema.node)).toHaveLength(0);
     expect(await db.select().from(schema.flow)).toHaveLength(0);
   });
@@ -439,7 +449,7 @@ describe("Export and import a Flow (issue #98)", () => {
     const flowsBefore = await db.select().from(schema.flow);
     const nodesBefore = await db.select().from(schema.node);
     for (const text of ["{oops", JSON.stringify({ format: "clauderon-flow", version: 2 }), JSON.stringify({ format: "clauderon-flow", version: 1, name: "x", nodes: [], placements: [{ id: "a", node: "n" }], edges: [] })]) {
-      expect(await importMyFlow(deps, ann, text)).toMatchObject({ ok: false });
+      expect(await importMyFlow(deps, org, ann, text)).toMatchObject({ ok: false });
     }
     expect(await db.select().from(schema.flow)).toHaveLength(flowsBefore.length);
     expect(await db.select().from(schema.node)).toHaveLength(nodesBefore.length);
@@ -461,65 +471,65 @@ describe("Node library (spec M2 §4)", () => {
   async function flowUsingLint() {
     const ann = await memberRow(db, "ann@example.com", "Ann");
     const sample = await sampleFlowId(db);
-    const copy = await cloneMyFlow(deps, ann, sample);
+    const copy = await cloneMyFlow(deps, org, ann, sample);
     if (!copy.ok) throw new Error("clone failed");
-    expect(await createMyNode(deps, ann, lint())).toMatchObject({ ok: true });
-    const library = await loadLibrary(db);
+    expect(await createMyNode(deps, org, ann, lint())).toMatchObject({ ok: true });
+    const library = await loadLibrary(db, org.id);
     const lintId = library.find((n) => n.name === "Lint")!.id;
-    const data = (await editorData(deps, copy.flowId))!;
+    const data = (await editorData(deps, org, copy.flowId))!;
     const placed = (name: string) => data.graph.nodes.find((n) => library.find((l) => l.id === n.nodeId)!.name === name)!;
     const placement = { id: crypto.randomUUID(), nodeId: lintId, label: null, extraInstructions: "", enabledOptionalOutputs: [], x: 0, y: 0 };
     const edges = [
       ...data.graph.edges,
       { id: crypto.randomUUID(), fromFlowNodeId: placed("Code a change").id, fromOutput: "branch", toFlowNodeId: placement.id, toInput: "branch" },
     ];
-    expect(await saveMyFlow(deps, ann, copy.flowId, { name: data.flow.name, nodes: [...data.graph.nodes, placement], edges })).toEqual({ ok: true, problems: 0 });
+    expect(await saveMyFlow(deps, org, ann, copy.flowId, { name: data.flow.name, nodes: [...data.graph.nodes, placement], edges })).toEqual({ ok: true, problems: 0 });
     return { ann, lintId, flowId: copy.flowId };
   }
 
   it("any Member creates a Node; the Ticket kind and a bad definition are refused; audit node.create", async () => {
     const ann = await memberRow(db, "ann@example.com");
-    expect(await createMyNode(deps, ann, lint())).toEqual({ ok: true, flows: 0, withProblems: 0 });
-    expect(await createMyNode(deps, ann, lint({ kind: "ticket" }))).toMatchObject({ ok: false });
-    expect(await createMyNode(deps, ann, lint({ command: "" }))).toEqual({ ok: false, error: "A Command Node needs a command." });
-    expect((await viewLibrary(deps)).find((n) => n.name === "Lint")).toMatchObject({ isSample: false, kind: "command", usedBy: [] });
+    expect(await createMyNode(deps, org, ann, lint())).toEqual({ ok: true, flows: 0, withProblems: 0 });
+    expect(await createMyNode(deps, org, ann, lint({ kind: "ticket" }))).toMatchObject({ ok: false });
+    expect(await createMyNode(deps, org, ann, lint({ command: "" }))).toEqual({ ok: false, error: "A Command Node needs a command." });
+    expect((await viewLibrary(deps, org)).find((n) => n.name === "Lint")).toMatchObject({ isSample: false, kind: "command", usedBy: [] });
     expect(await actions()).toEqual(["node.create"]);
   });
 
   it("issue #94: cloning a sample Node makes an editable copy, avoids a name clash and leaves the sample alone", async () => {
     await sampleFlowId(db);
     const ann = await memberRow(db, "ann@example.com");
-    const find = async (name: string) => (await viewLibrary(deps)).find((n) => n.name === name)!;
+    const find = async (name: string) => (await viewLibrary(deps, org)).find((n) => n.name === name)!;
     const sample = await find("Code a change");
     expect(sample.isSample).toBe(true);
 
-    const first = await cloneMyNode(deps, ann, sample.id);
+    const first = await cloneMyNode(deps, org, ann, sample.id);
     expect(first).toMatchObject({ ok: true, name: "Copy of Code a change" });
     const copy = await find("Copy of Code a change");
     expect(copy).toMatchObject({ isSample: false, kind: sample.kind, instructions: sample.instructions, command: sample.command, inputs: sample.inputs, outputs: sample.outputs, usedBy: [] });
 
     // A second clone does not clash with the first.
-    expect(await cloneMyNode(deps, ann, sample.id)).toMatchObject({ ok: true, name: "Copy of Code a change (2)" });
+    expect(await cloneMyNode(deps, org, ann, sample.id)).toMatchObject({ ok: true, name: "Copy of Code a change (2)" });
 
     // The sample is unchanged and its Flows still use it.
     expect(await find("Code a change")).toEqual(sample);
     expect(await actions()).toEqual(["node.create", "node.create"]);
 
     // Only samples are cloned; the Ticket sample is refused.
-    expect(await cloneMyNode(deps, ann, copy.id)).toEqual({ ok: false, error: "Only sample Nodes can be cloned." });
-    const ticket = (await viewLibrary(deps)).find((n) => n.kind === "input")!;
-    expect(await cloneMyNode(deps, ann, ticket.id)).toMatchObject({ ok: false });
-    expect(await cloneMyNode(deps, ann, crypto.randomUUID())).toEqual({ ok: false, error: "That Node no longer exists." });
+    expect(await cloneMyNode(deps, org, ann, copy.id)).toEqual({ ok: false, error: "Only sample Nodes can be cloned." });
+    const ticket = (await viewLibrary(deps, org)).find((n) => n.kind === "input")!;
+    expect(await cloneMyNode(deps, org, ann, ticket.id)).toMatchObject({ ok: false });
+    expect(await cloneMyNode(deps, org, ann, crypto.randomUUID())).toEqual({ ok: false, error: "That Node no longer exists." });
   });
 
   describe("import and export Nodes (issue #116)", () => {
     const file = (...nodes: object[]) => JSON.stringify({ format: "clauderon-nodes", version: 1, nodes });
     const agent = { name: "Review", kind: "agent", instructions: "Review the branch.", command: null, inputs: [{ name: "branch", type: "branch", required: true }], outputs: [{ name: "summary", type: "summary", optional: false }] };
-    const find = async (name: string) => (await viewLibrary(deps)).find((n) => n.name === name);
+    const find = async (name: string) => (await viewLibrary(deps, org)).find((n) => n.name === name);
 
     it("imports into an empty library, with one audit entry per Node", async () => {
       const ann = await memberRow(db, "ann@example.com");
-      const result = await importMyNodes(deps, ann, file(agent, lint()));
+      const result = await importMyNodes(deps, org, ann, file(agent, lint()));
       expect(result).toMatchObject({ ok: true, skipped: [], tickets: [] });
       expect(result.ok && result.created.map((c) => c.name)).toEqual(["Review", "Lint"]);
       expect(await find("Review")).toMatchObject({ isSample: false, kind: "agent", usedBy: [] });
@@ -528,31 +538,31 @@ describe("Node library (spec M2 §4)", () => {
 
     it("skips a Node the library already has and renames a different one with the same name", async () => {
       const ann = await memberRow(db, "ann@example.com");
-      await importMyNodes(deps, ann, file(agent));
-      const again = await importMyNodes(deps, ann, file(agent, { ...agent, instructions: "Something else." }));
+      await importMyNodes(deps, org, ann, file(agent));
+      const again = await importMyNodes(deps, org, ann, file(agent, { ...agent, instructions: "Something else." }));
       expect(again).toMatchObject({ ok: true, skipped: ["Review"] });
       expect(again.ok && again.created.map((c) => c.name)).toEqual(["Copy of Review"]);
       expect((await find("Review"))!.instructions).toBe("Review the branch.");
       expect(await find("Copy of Review")).toBeDefined();
       // The same Node twice in one file is created once.
-      const twice = await importMyNodes(deps, ann, file(lint(), lint()));
+      const twice = await importMyNodes(deps, org, ann, file(lint(), lint()));
       expect(twice).toMatchObject({ ok: true, skipped: ["Lint"] });
     });
 
     it("creates nothing and names the Node when any entry is invalid, or the file is not a Node file", async () => {
       const ann = await memberRow(db, "ann@example.com");
-      const bad = await importMyNodes(deps, ann, file(agent, lint({ name: "Broken", command: "" })));
+      const bad = await importMyNodes(deps, org, ann, file(agent, lint({ name: "Broken", command: "" })));
       expect(bad).toEqual({ ok: false, error: 'Node "Broken": A Command Node needs a command.' });
       expect(await find("Review")).toBeUndefined();
-      expect(await importMyNodes(deps, ann, "not json")).toMatchObject({ ok: false });
-      expect(await importMyNodes(deps, ann, JSON.stringify({ format: "clauderon-flow", version: 1 }))).toMatchObject({ ok: false });
-      expect(await importMyNodes(deps, ann, file())).toMatchObject({ ok: false });
+      expect(await importMyNodes(deps, org, ann, "not json")).toMatchObject({ ok: false });
+      expect(await importMyNodes(deps, org, ann, JSON.stringify({ format: "clauderon-flow", version: 1 }))).toMatchObject({ ok: false });
+      expect(await importMyNodes(deps, org, ann, file())).toMatchObject({ ok: false });
       expect(await actions()).toEqual([]);
     });
 
     it("skips a Ticket entry with a message and still creates the rest", async () => {
       const ann = await memberRow(db, "ann@example.com");
-      const result = await importMyNodes(deps, ann, file({ ...agent, name: "Ticket", kind: "ticket" }, agent));
+      const result = await importMyNodes(deps, org, ann, file({ ...agent, name: "Ticket", kind: "ticket" }, agent));
       expect(result).toMatchObject({ ok: true, tickets: ["Ticket"] });
       expect(result.ok && result.created.map((c) => c.name)).toEqual(["Review"]);
       expect(await find("Ticket")).toBeUndefined();
@@ -560,29 +570,29 @@ describe("Node library (spec M2 §4)", () => {
 
     it("exports Nodes to a file that imports back, with no ids or dates and tokens masked", async () => {
       const ann = await memberRow(db, "ann@example.com");
-      await importMyNodes(deps, ann, file({ ...agent, instructions: "Use ghp_abcdefghijklmnopqrstuvwxyz0123456789 to review." }, lint()));
-      const ids = (await viewLibrary(deps)).map((n) => n.id);
-      const exported = await exportMyNodes(deps, ids);
+      await importMyNodes(deps, org, ann, file({ ...agent, instructions: "Use ghp_abcdefghijklmnopqrstuvwxyz0123456789 to review." }, lint()));
+      const ids = (await viewLibrary(deps, org)).map((n) => n.id);
+      const exported = await exportMyNodes(deps, org, ids);
       if (!exported.ok) throw new Error(exported.error);
       expect(exported.json).not.toMatch(/ghp_abcdef/);
       const parsed = JSON.parse(exported.json) as { nodes: object[] };
       expect(parsed.nodes).toHaveLength(2);
       for (const n of parsed.nodes) expect(Object.keys(n).sort()).toEqual(["command", "inputs", "instructions", "kind", "name", "outputs"]);
-      expect(await exportMyNodes(deps, [crypto.randomUUID()])).toEqual({ ok: false, error: "That Node no longer exists." });
+      expect(await exportMyNodes(deps, org, [crypto.randomUUID()])).toEqual({ ok: false, error: "That Node no longer exists." });
       // Back into the same library: both Nodes already exist (the masked one differs, so it is a copy).
-      const back = await importMyNodes(deps, ann, exported.json);
+      const back = await importMyNodes(deps, org, ann, exported.json);
       expect(back).toMatchObject({ ok: true, skipped: ["Lint"] });
     });
   });
 
   it("T2-6: editing an unlocked Node re-validates every Flow using it and says how many changed", async () => {
     const { ann, lintId, flowId } = await flowUsingLint();
-    expect((await viewLibrary(deps)).find((n) => n.id === lintId)!.usedBy.map((u) => u.flowId)).toEqual([flowId]);
+    expect((await viewLibrary(deps, org)).find((n) => n.id === lintId)!.usedBy.map((u) => u.flowId)).toEqual([flowId]);
     // Renaming keeps the Flow valid.
-    expect(await updateMyNode(deps, ann, lintId, lint({ name: "Lint code" }))).toEqual({ ok: true, flows: 1, withProblems: 0 });
+    expect(await updateMyNode(deps, org, ann, lintId, lint({ name: "Lint code" }))).toEqual({ ok: true, flows: 1, withProblems: 0 });
     // Dropping the input the Flow feeds gives that Flow a problem, and the change is saved.
-    expect(await updateMyNode(deps, ann, lintId, lint({ inputs: [] }))).toEqual({ ok: true, flows: 1, withProblems: 1 });
-    expect((await viewFlows(deps)).flows[0]!.problems).toBeGreaterThan(0);
+    expect(await updateMyNode(deps, org, ann, lintId, lint({ inputs: [] }))).toEqual({ ok: true, flows: 1, withProblems: 1 });
+    expect((await viewFlows(deps, org)).flows[0]!.problems).toBeGreaterThan(0);
     expect(await actions()).toEqual(expect.arrayContaining(["node.create", "node.update"]));
   });
 
@@ -593,35 +603,35 @@ describe("Node library (spec M2 §4)", () => {
     const { buildFlowSnapshot, startBatch } = await import("@clauderon/db");
     const started = await startBatch(
       db,
-      { flowId, flowSnapshot: (await buildFlowSnapshot(db, flowId))!, starter: ann, machineId: machine.id, extraInstructions: "", ticketIds: [ticket.id] },
+      { orgId: org.id, flowId, flowSnapshot: (await buildFlowSnapshot(db, flowId))!, starter: ann, machineId: machine.id, extraInstructions: "", ticketIds: [ticket.id] },
       new Date(),
     );
     if (!started.ok) throw new Error("start failed");
-    const edited = await updateMyNode(deps, ann, lintId, lint({ command: "npm run lint:fix" }));
+    const edited = await updateMyNode(deps, org, ann, lintId, lint({ command: "npm run lint:fix" }));
     expect(edited).toMatchObject({ ok: false, error: expect.stringContaining("Basic ticket delivery (copy)") });
     expect(edited).toMatchObject({ error: expect.stringContaining(started.runIds[0]!) });
-    expect(await deleteMyNode(deps, ann, lintId)).toMatchObject({ ok: false, error: expect.stringContaining("locked") });
-    expect((await viewLibrary(deps)).find((n) => n.id === lintId)!.command).toBe("npm run lint");
+    expect(await deleteMyNode(deps, org, ann, lintId)).toMatchObject({ ok: false, error: expect.stringContaining("locked") });
+    expect((await viewLibrary(deps, org)).find((n) => n.id === lintId)!.command).toBe("npm run lint");
   });
 
-  it("a Node still used by a Flow cannot be deleted; an unused one can; samples included", async () => {
+  it("a Node still used by a Flow cannot be deleted; an unused one can; samples never (ADR 0013)", async () => {
     const { ann, lintId } = await flowUsingLint();
-    expect(await deleteMyNode(deps, ann, lintId)).toMatchObject({ ok: false, error: expect.stringContaining("Used by Basic ticket delivery (copy)") });
-    const spare = await createMyNode(deps, ann, lint({ name: "Spare" }));
+    expect(await deleteMyNode(deps, org, ann, lintId)).toMatchObject({ ok: false, error: expect.stringContaining("Used by Basic ticket delivery (copy)") });
+    const spare = await createMyNode(deps, org, ann, lint({ name: "Spare" }));
     expect(spare.ok).toBe(true);
-    const spareId = (await viewLibrary(deps)).find((n) => n.name === "Spare")!.id;
-    expect(await deleteMyNode(deps, ann, spareId)).toEqual({ ok: true, flows: 0, withProblems: 0 });
+    const spareId = (await viewLibrary(deps, org)).find((n) => n.name === "Spare")!.id;
+    expect(await deleteMyNode(deps, org, ann, spareId)).toEqual({ ok: true, flows: 0, withProblems: 0 });
 
-    // "Draft a plan" is a sample no sample Flow places, so it can be edited and then deleted.
-    const sampleNode = (await viewLibrary(deps)).find((n) => n.isSample && n.name === "Draft a plan")!;
+    // "Draft a plan" is a sample no Flow places; still, samples are read-only.
+    const sampleNode = (await viewLibrary(deps, org)).find((n) => n.isSample && n.name === "Draft a plan")!;
     expect(sampleNode.usedBy).toEqual([]);
-    expect(await updateMyNode(deps, ann, sampleNode.id, lint({ name: "Draft a plan v2" }))).toEqual({ ok: true, flows: 0, withProblems: 0 });
-    expect(await deleteMyNode(deps, ann, sampleNode.id)).toEqual({ ok: true, flows: 0, withProblems: 0 });
+    expect(await updateMyNode(deps, org, ann, sampleNode.id, lint({ name: "Draft a plan v2" }))).toMatchObject({ ok: false });
+    expect(await deleteMyNode(deps, org, ann, sampleNode.id)).toMatchObject({ ok: false });
   });
 
   it("T2-11: every Flow and Node change writes an audit entry with the Member's email", async () => {
     const { ann, lintId } = await flowUsingLint();
-    await updateMyNode(deps, ann, lintId, lint({ name: "Lint 2" }));
+    await updateMyNode(deps, org, ann, lintId, lint({ name: "Lint 2" }));
     const entries = await db.select().from(schema.auditEntry);
     expect(entries.map((e) => e.action)).toEqual(expect.arrayContaining(["flow.create", "flow.update", "node.create", "node.update"]));
     expect(entries.every((e) => e.actorEmail === "ann@example.com")).toBe(true);

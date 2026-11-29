@@ -38,6 +38,12 @@ export async function orgRow(db: Db, slug = "acme", name = slug === "acme" ? "Ac
   return row!;
 }
 
+/** What the web app passes as the Organization being worked in: Acme unless told otherwise, with the viewer's role. */
+export async function orgContext(db: Db, role: OrgRole = "owner", slug = "acme") {
+  const org = await orgRow(db, slug);
+  return { id: org.id, slug: org.slug, name: org.name, role };
+}
+
 /** Makes a Member part of an Organization (default: Acme) with a role. */
 export async function membershipRow(db: Db, memberId: string, role: OrgRole = "member", orgId?: string) {
   const org = orgId ?? (await orgRow(db)).id;
@@ -78,6 +84,19 @@ export async function sampleFlowId(db: Db, slug = "basic-ticket-delivery"): Prom
   return row!.id;
 }
 
+/**
+ * A seeded sample Flow made into an ordinary Flow of an Organization (default: Acme), same name and
+ * graph, for tests that edit or delete a Flow: samples themselves are read-only (ADR 0013).
+ */
+export async function ownFlowId(db: Db, orgId?: string, slug = "basic-ticket-delivery"): Promise<string> {
+  const id = await sampleFlowId(db, slug);
+  await db
+    .update(schema.flow)
+    .set({ isSample: false, orgId: orgId ?? (await orgRow(db)).id, slug: null })
+    .where(eq(schema.flow.id, id));
+  return id;
+}
+
 /** Starts a Batch of the sample Flow for some Tickets, as the Start dialog does. */
 export async function startSampleBatch(
   db: Db,
@@ -87,8 +106,10 @@ export async function startSampleBatch(
   now: Date,
   extraInstructions = "",
   slug = "basic-ticket-delivery",
+  /** A Flow to start instead of the sample, such as one from `ownFlowId`. */
+  flow?: string,
 ) {
-  const flowId = await sampleFlowId(db, slug);
+  const flowId = flow ?? (await sampleFlowId(db, slug));
   const flowSnapshot = (await buildFlowSnapshot(db, flowId))!;
   // The Runs belong to the Organization of the (first) Ticket's Project.
   const [owner] = await db
