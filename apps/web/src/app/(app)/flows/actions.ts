@@ -24,7 +24,7 @@ export async function flowActionAction(_state: FlowFormState, form: FormData): P
   return { error: "Unknown action.", notice: null, openFlowId: null };
 }
 
-/** Creates an empty Flow (with the Ticket Input Node placed) for the editor to open. */
+/** Creates an empty Flow for the editor to open; the Member places its Input Node there. */
 export async function createFlowAction(name: string): Promise<CreateFlowResult> {
   const { member, org } = await requireOrg();
   const result = await createMyFlow(deps(org.id), org, member, name);

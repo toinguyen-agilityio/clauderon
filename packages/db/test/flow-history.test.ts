@@ -58,12 +58,12 @@ async function flowWith(names: string[]) {
     .insert(schema.node)
     .values({ orgId: org, name: "Ticket", slug: "ticket", kind: "ticket", outputs: [{ name: "out", type: "text", optional: false }] as never, updatedByEmail: ann })
     .onConflictDoNothing();
+  const [ticket] = await db.select({ id: schema.node.id }).from(schema.node).where(eq(schema.node.slug, "ticket"));
   const created = await createFlow(db, org, "Ship", ann, t(0));
-  const detail = (await loadFlowDetail(db, org, created.id))!;
   const libs: { id: string }[] = [];
   for (const n of names) libs.push(await createNode(db, org, agent(n), ann, t(0)));
   const placements = [
-    ...detail.nodes,
+    { id: uuid(), nodeId: ticket!.id, label: null, extraInstructions: "", enabledOptionalOutputs: [] as string[], x: 0, y: 0 },
     ...libs.map((l, i) => ({ id: uuid(), nodeId: l.id, label: null, extraInstructions: "", enabledOptionalOutputs: [] as string[], x: 100 * (i + 1), y: 0 })),
   ];
   const edges = placements.slice(1).map((p, i) => ({ id: uuid(), fromFlowNodeId: placements[i]!.id, fromOutput: "out", toFlowNodeId: p.id, toInput: "in" }));

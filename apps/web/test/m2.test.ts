@@ -141,7 +141,7 @@ describe("Flows page (spec M2 §2)", () => {
     expect((await viewFlows(deps, org)).flows).toHaveLength(2);
   });
 
-  it("New Flow: starts with the Ticket Node placed, opens editable, and a taken name gets 'Copy of'", async () => {
+  it("New Flow: starts empty, opens editable, and a taken name gets 'Copy of'", async () => {
     await sampleFlowId(db);
     const ann = await memberRow(db, "ann@example.com");
     expect(await createMyFlow(deps, org, ann, "   ")).toEqual({ ok: false, error: "Give the Flow a name." });
@@ -151,8 +151,7 @@ describe("Flows page (spec M2 §2)", () => {
     const data = (await editorData(deps, org, made.flowId))!;
     expect(data.readOnly).toBe(false);
     expect(data.flow.isSample).toBe(false);
-    const library = await loadLibrary(db, org.id);
-    expect(data.graph.nodes.map((n) => library.find((l) => l.id === n.nodeId)!.kind)).toEqual(["input"]);
+    expect(data.graph.nodes).toEqual([]);
     expect(data.graph.edges).toEqual([]);
     expect(await createMyFlow(deps, org, ann, "basic TICKET delivery")).toMatchObject({ ok: true, name: "Copy of basic TICKET delivery" });
     expect(await actions()).toEqual(["flow.create", "flow.create"]);

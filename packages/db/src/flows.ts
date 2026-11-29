@@ -125,20 +125,12 @@ export async function listFlowRows(db: Db, orgId: string): Promise<FlowListRow[]
 }
 
 /**
- * Creates a new, non-sample Flow with an Input Node already placed, since every
- * Flow starts with exactly one (FLW-5). The seeded Ticket Input is preferred;
- * if the library has no Input Node the Flow starts empty.
+ * Creates a new, empty, non-sample Flow. The Member places its one Input Node (FLW-5)
+ * from the library, so a new Flow is not tied to Tickets.
  */
 export async function createFlow(db: Db, orgId: string, name: string, actorEmail: string, now: Date): Promise<{ id: string; name: string; versionId: string }> {
   return db.transaction(async (tx) => {
-    const tickets = await tx
-      .select({ id: node.id, slug: node.slug })
-      .from(node)
-      .where(and(inArray(node.kind, ["input", "ticket"]), nodeVisibleTo(orgId)))
-      .orderBy(asc(node.createdAt));
-    const ticket = tickets.find((t) => t.slug === "ticket") ?? tickets[0];
     const [created] = await tx.insert(flow).values({ orgId, name, isSample: false, updatedByEmail: actorEmail, updatedAt: now }).returning();
-    if (ticket) await tx.insert(flowNode).values({ flowId: created!.id, nodeId: ticket.id, x: 0, y: 0 });
     const version = await recordFlowVersion(tx, { flowId: created!.id, kind: "create", actorEmail, now });
     return { id: created!.id, name: created!.name, versionId: version!.id };
   });

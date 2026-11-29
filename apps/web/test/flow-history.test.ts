@@ -66,11 +66,14 @@ describe("Flow history on the Flows page (issue #181)", () => {
   });
 
   it("a version opens with the graph before and after it", async () => {
-    await sampleFlowId(db); // seeds the Ticket Input Node a new Flow starts with
+    await sampleFlowId(db); // seeds the Ticket Input Node placed below
+    const [ticket] = await db.select({ id: schema.node.id }).from(schema.node).where(sql`${schema.node.slug} = 'ticket'`);
     const ann = await memberRow(db, "ann@example.com");
     const made = await createMyFlow(deps, org, ann, "Ship");
     if (!made.ok) throw new Error("create failed");
-    await saveMyFlow(deps, org, ann, made.flowId, await graphOf(made.flowId, "Ship 2"));
+    const graph = await graphOf(made.flowId, "Ship 2");
+    graph.nodes.push({ id: crypto.randomUUID(), nodeId: ticket!.id, label: null, extraInstructions: "", enabledOptionalOutputs: [], x: 0, y: 0 });
+    await saveMyFlow(deps, org, ann, made.flowId, graph);
     const [latest] = (await viewFlowHistory(deps, org, made.flowId))!.entries;
     const version = (await viewFlowVersion(deps, org, made.flowId, latest!.id))!;
     expect([version.before?.name, version.after.name]).toEqual(["Ship", "Ship 2"]);

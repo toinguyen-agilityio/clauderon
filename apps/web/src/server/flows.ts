@@ -109,7 +109,7 @@ export async function cloneMyFlow(deps: AppDeps, org: OrgContext, viewer: Viewer
 export type CreateFlowResult = { ok: true; flowId: string; name: string } | { ok: false; error: string };
 
 /**
- * New Flow (FLW-9): any Member; it starts with the Ticket Input Node placed. A name already
+ * New Flow (FLW-9): any Member; it starts empty and the Member places its Input Node. A name already
  * taken becomes "Copy of <name>" so two Flows are not confused. Audit `flow.create`.
  */
 export async function createMyFlow(deps: AppDeps, org: OrgContext, viewer: Viewer, rawName: string): Promise<CreateFlowResult> {

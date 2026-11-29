@@ -6,7 +6,7 @@ import { closeOnBackdrop } from "../../../components/dialog";
 import { Icon } from "../../../components/icons";
 import { createFlowAction } from "./actions";
 
-/** New Flow (FLW-9): a button on the Flows page that asks for a name, then opens the editor with the Ticket Node placed. */
+/** New Flow (FLW-9): a button on the Flows page that asks for a name, then opens the editor on an empty canvas. */
 export function NewFlow() {
   const router = useOrgRouter();
   const ref = useRef<HTMLDialogElement>(null);
@@ -52,7 +52,7 @@ export function NewFlow() {
             </button>
           </div>
           <div className="modal-b">
-            <p className="small muted">The Flow starts with the Ticket Input, which you can swap for another Input; add the steps after it in the editor.</p>
+            <p className="small muted">The Flow starts empty. In the editor, place an Input Node first (Ticket, Branch, Pull request…), then add the steps after it.</p>
             <input
               className="input"
               aria-label="Flow name"
