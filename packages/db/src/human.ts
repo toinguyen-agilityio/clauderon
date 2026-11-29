@@ -70,14 +70,15 @@ const AUDIT_ACTION = { approve: "run.approve", reject: "run.reject", answer: "ru
  * Approve, Reject or Answer an open request (spec M3 §2, MEM-2): any Member.
  * The first response wins; a later one learns who answered.
  */
-export async function respondToHuman(db: Db, requestId: string, actorEmail: string, action: HumanAction, now: Date): Promise<RespondResult> {
+export async function respondToHuman(db: Db, orgId: string, requestId: string, actorEmail: string, action: HumanAction, now: Date): Promise<RespondResult> {
   if (!isUuid(requestId)) return { ok: false, reason: "not-found" };
   return db.transaction(async (tx) => {
     const [found] = await tx
       .select({ runId: attempt.runId })
       .from(humanRequest)
       .innerJoin(attempt, eq(attempt.id, humanRequest.attemptId))
-      .where(eq(humanRequest.id, requestId));
+      .innerJoin(run, eq(run.id, attempt.runId))
+      .where(and(eq(humanRequest.id, requestId), eq(run.orgId, orgId)));
     if (!found) return { ok: false, reason: "not-found" } as const;
     // Run first, as Cancel does, so the two never wait on each other.
     const [r] = await tx.select().from(run).where(eq(run.id, found.runId)).for("update");
@@ -110,6 +111,7 @@ export async function respondToHuman(db: Db, requestId: string, actorEmail: stri
         await tx.update(run).set({ state: "failed", endedAt: now, failureReason: `${error} at “${node?.name ?? "Agent"}”` }).where(eq(run.id, r.id));
       }
       await recordAudit(tx, {
+        orgId,
         actorEmail,
         action: response.decision === "approve" ? "run.continue" : "run.stop",
         subjectType: "run",
@@ -151,6 +153,7 @@ export async function respondToHuman(db: Db, requestId: string, actorEmail: stri
       await tx.update(run).set({ state: "running" }).where(eq(run.id, r.id));
     }
     await recordAudit(tx, {
+      orgId,
       actorEmail,
       action: AUDIT_ACTION[response.decision],
       subjectType: "run",
@@ -166,13 +169,14 @@ export async function respondToHuman(db: Db, requestId: string, actorEmail: stri
 }
 
 /** Every request of a Run, oldest first: rounds and responses for the Run page (spec M3 §8). */
-export async function humanRequestsOfRun(db: Db, runId: string): Promise<HumanRequest[]> {
+export async function humanRequestsOfRun(db: Db, orgId: string, runId: string): Promise<HumanRequest[]> {
   if (!isUuid(runId)) return [];
   return db
     .select({ request: humanRequest })
     .from(humanRequest)
     .innerJoin(attempt, eq(attempt.id, humanRequest.attemptId))
-    .where(eq(attempt.runId, runId))
+    .innerJoin(run, eq(run.id, attempt.runId))
+    .where(and(eq(attempt.runId, runId), eq(run.orgId, orgId)))
     .orderBy(asc(humanRequest.createdAt), asc(humanRequest.round))
     .then((rows) => rows.map((r) => r.request));
 }
@@ -189,8 +193,8 @@ export async function openRequestOf(db: Db, attemptId: string): Promise<HumanReq
 
 const openCondition = and(isNull(humanRequest.respondedAt), eq(attempt.state, "waiting_for_human"));
 
-/** Needs you (RUN-5): every open request across all Runs, oldest first. */
-export async function openHumanRequests(db: Db) {
+/** Needs you (RUN-5): every open request across the Organization's Runs, oldest first. */
+export async function openHumanRequests(db: Db, orgId: string) {
   const rows = await db
     .select({
       request: humanRequest,
@@ -211,7 +215,7 @@ export async function openHumanRequests(db: Db) {
     .leftJoin(ticket, eq(ticket.id, run.ticketId))
     .innerJoin(project, eq(project.id, runProjectId))
     .innerJoin(member, eq(member.id, run.starterMemberId))
-    .where(and(openCondition, eq(run.state, "waiting_for_human")))
+    .where(and(openCondition, eq(run.state, "waiting_for_human"), eq(run.orgId, orgId)))
     .orderBy(asc(humanRequest.createdAt), asc(humanRequest.id));
   return rows.map(({ flowSnapshot, ...r }) => {
     const snapshot = flowSnapshot as FlowSnapshot;
@@ -221,7 +225,7 @@ export async function openHumanRequests(db: Db) {
 }
 
 /** The count in the navigation (spec M3 §3): same joins and filter as the list, so they always agree. */
-export async function countOpenHumanRequests(db: Db): Promise<number> {
+export async function countOpenHumanRequests(db: Db, orgId: string): Promise<number> {
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(humanRequest)
@@ -230,7 +234,7 @@ export async function countOpenHumanRequests(db: Db): Promise<number> {
     .leftJoin(ticket, eq(ticket.id, run.ticketId))
     .innerJoin(project, eq(project.id, runProjectId))
     .innerJoin(member, eq(member.id, run.starterMemberId))
-    .where(and(openCondition, eq(run.state, "waiting_for_human")));
+    .where(and(openCondition, eq(run.state, "waiting_for_human"), eq(run.orgId, orgId)));
   return row?.n ?? 0;
 }
 

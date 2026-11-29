@@ -80,6 +80,7 @@ async function lockFlow(flowId: string) {
   const started = await startBatch(
     db,
     {
+      orgId: org,
       flowId,
       flowSnapshot: (await buildFlowSnapshot(db, flowId))!,
       starter: { id: member!.id, email: ann },

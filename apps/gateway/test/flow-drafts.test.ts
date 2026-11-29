@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { FLOW_DRAFT_TIMEOUT_MS } from "@clauderon/core";
 import { seedSamples, sql, type Db, type Member } from "@clauderon/db";
 import type { BrowserEvent, LinkSocket, Payload } from "@clauderon/protocol";
-import { createTestDatabase, machineRow, memberRow, memorySocketPair, type FakeAgent, type TestDatabase } from "@clauderon/testing";
+import { createTestDatabase, machineRow, memberRow, membershipRow, memorySocketPair, type FakeAgent, type TestDatabase } from "@clauderon/testing";
 import { startGateway } from "./harness";
 
 const TOKEN = "ann-machine-token";
@@ -34,6 +34,7 @@ const answer = (json: string) => `Here it is.\n\`\`\`json\n${json}\n\`\`\``;
 
 async function setup() {
   const ann = await memberRow(db, "ann@example.com");
+  await membershipRow(db, ann.id);
   await machineRow(db, ann.id, { token: TOKEN });
   const started = await startGateway(db, TOKEN);
   const [browser, gatewaySide] = memorySocketPair();

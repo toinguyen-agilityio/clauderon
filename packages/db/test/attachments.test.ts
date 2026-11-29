@@ -32,13 +32,15 @@ describe("a Run's attachments", () => {
     const [bob] = await db.insert(schema.member).values({ email: "bob@example.com" }).returning();
     const [mine] = await db.insert(schema.machine).values({ memberId: ann!.id, tokenHash: hashToken("a") }).returning();
     const [other] = await db.insert(schema.machine).values({ memberId: bob!.id, tokenHash: hashToken("b") }).returning();
-    const [project] = await db.insert(schema.project).values({ owner: "acme", repo: "web", baseBranch: "main", enabledByEmail: "x@test" }).returning();
-    const [flow] = await db.insert(schema.flow).values({ name: "Plan", updatedByEmail: "x@test" }).returning();
+    const [org] = await db.insert(schema.organization).values({ slug: "acme", name: "Acme" }).returning();
+    const [project] = await db.insert(schema.project).values({ orgId: org!.id, owner: "acme", repo: "web", baseBranch: "main", enabledByEmail: "x@test" }).returning();
+    const [flow] = await db.insert(schema.flow).values({ orgId: org!.id, name: "Plan", updatedByEmail: "x@test" }).returning();
     const files = [sealAttachment({ name: "spec.pdf", data: Buffer.from("one") }, SECRET), sealAttachment({ name: "shot.png", data: Buffer.from("two") }, SECRET)];
 
     const started = await startBatch(
       db,
       {
+        orgId: org!.id,
         flowId: flow!.id,
         flowSnapshot: { name: "Plan", nodes: [], edges: [] } as never,
         starter: { id: ann!.id, email: ann!.email },

@@ -25,6 +25,8 @@ export type Attempt = typeof attempt.$inferSelect;
 export type LogStream = (typeof logChunk.$inferSelect)["stream"];
 
 export type StartBatchInput = {
+  /** The Organization the Runs belong to; its Tickets, Projects and Flows (or a sample Flow) only. */
+  orgId: string;
   flowId: string;
   flowSnapshot: FlowSnapshot;
   starter: { id: string; email: string };
@@ -38,7 +40,8 @@ export type StartBatchInput = {
 export type StartBatchResult =
   | { ok: true; batchId: string; runIds: string[] }
   | { ok: false; reason: "active-run"; ticketId: string; runId: string | null }
-  | { ok: false; reason: "flow-deleted" };
+  | { ok: false; reason: "flow-deleted" }
+  | { ok: false; reason: "not-found" };
 
 /** Postgres' unique violation, wrapped or not by the driver layer. */
 function isUniqueViolation(error: unknown): boolean {
@@ -74,11 +77,17 @@ export async function startBatch(db: Db, input: StartBatchInput, now: Date): Pro
   try {
     return await db.transaction(async (tx) => {
       // Waits for a delete of this Flow in progress (`deleteFlow` locks the row), and holds it off until these Runs exist.
-      const [kept] = await tx.select({ id: flow.id }).from(flow).where(eq(flow.id, input.flowId)).for("key share");
+      const [kept] = await tx.select({ id: flow.id, orgId: flow.orgId }).from(flow).where(eq(flow.id, input.flowId)).for("key share");
       if (!kept) return { ok: false, reason: "flow-deleted" } as const;
+      if (kept.orgId !== null && kept.orgId !== input.orgId) return { ok: false, reason: "not-found" } as const;
+      // Every Ticket and Project must be the Organization's own (ADR 0013).
+      const projectIds = [...new Set((input.direct ?? []).map((d) => d.projectId))];
+      const ownTickets = input.ticketIds.length === 0 ? 0 : (await tx.select({ id: ticket.id }).from(ticket).innerJoin(project, eq(project.id, ticket.projectId)).where(and(inArray(ticket.id, [...input.ticketIds]), eq(project.orgId, input.orgId)))).length;
+      const ownProjects = projectIds.length === 0 ? 0 : (await tx.select({ id: project.id }).from(project).where(and(inArray(project.id, projectIds), eq(project.orgId, input.orgId)))).length;
+      if (ownTickets !== new Set(input.ticketIds).size || ownProjects !== projectIds.length) return { ok: false, reason: "not-found" } as const;
       const [b] = await tx
         .insert(batch)
-        .values({ flowId: input.flowId, starterMemberId: input.starter.id, extraInstructions: input.extraInstructions })
+        .values({ orgId: input.orgId, flowId: input.flowId, starterMemberId: input.starter.id, extraInstructions: input.extraInstructions })
         .returning({ id: batch.id });
       const runIds: string[] = [];
       // Queued in selection order, a millisecond apart, so the queue keeps it.
@@ -86,6 +95,7 @@ export async function startBatch(db: Db, input: StartBatchInput, now: Date): Pro
         const [r] = await tx
           .insert(run)
           .values({
+            orgId: input.orgId,
             batchId: b!.id,
             ticketId,
             flowId: input.flowId,
@@ -97,12 +107,13 @@ export async function startBatch(db: Db, input: StartBatchInput, now: Date): Pro
           })
           .returning({ id: run.id });
         runIds.push(r!.id);
-        await recordAudit(tx, { actorEmail: input.starter.email, action: "run.start", subjectType: "run", subjectId: r!.id, detail: { ticketId, batchId: b!.id } });
+        await recordAudit(tx, { orgId: input.orgId, actorEmail: input.starter.email, action: "run.start", subjectType: "run", subjectId: r!.id, detail: { ticketId, batchId: b!.id } });
       }
       for (const [i, direct] of (input.direct ?? []).entries()) {
         const [r] = await tx
           .insert(run)
           .values({
+            orgId: input.orgId,
             batchId: b!.id,
             projectId: direct.projectId,
             title: direct.title,
@@ -118,6 +129,7 @@ export async function startBatch(db: Db, input: StartBatchInput, now: Date): Pro
         runIds.push(r!.id);
         if (direct.attachments?.length) await tx.insert(runAttachment).values(direct.attachments.map((a) => ({ runId: r!.id, ...a })));
         await recordAudit(tx, {
+          orgId: input.orgId,
           actorEmail: input.starter.email,
           action: "run.start",
           subjectType: "run",
@@ -191,10 +203,14 @@ export type CancelRunResult =
  * its running or waiting Attempt, and closes an open `human_request`. The
  * Gateway kills the cancelled Attempts afterwards without waiting for them.
  */
-export async function cancelRun(db: Db, runId: string, actorEmail: string, now: Date): Promise<CancelRunResult> {
+export async function cancelRun(db: Db, orgId: string, runId: string, actorEmail: string, now: Date): Promise<CancelRunResult> {
   if (!/^[0-9a-f-]{36}$/i.test(runId)) return { ok: false, reason: "not-found" };
   return db.transaction(async (tx) => {
-    const [current] = await tx.select({ state: run.state, machineId: run.machineId }).from(run).where(eq(run.id, runId)).for("update");
+    const [current] = await tx
+      .select({ state: run.state, machineId: run.machineId })
+      .from(run)
+      .where(and(eq(run.id, runId), eq(run.orgId, orgId)))
+      .for("update");
     if (!current) return { ok: false, reason: "not-found" } as const;
     if (current.state === "succeeded" || current.state === "cancelled") return { ok: false, reason: "ended" } as const;
     await tx.update(run).set({ state: "cancelled", endedAt: now }).where(eq(run.id, runId));
@@ -210,7 +226,7 @@ export async function cancelRun(db: Db, runId: string, actorEmail: string, now: 
         .set({ respondedByEmail: actorEmail, respondedAt: now, response: { cancelled: true } })
         .where(and(inArray(humanRequest.attemptId, cancelledAttemptIds), isNull(humanRequest.respondedAt)));
     }
-    await recordAudit(tx, { actorEmail, action: "run.cancel", subjectType: "run", subjectId: runId, detail: { from: current.state } });
+    await recordAudit(tx, { orgId, actorEmail, action: "run.cancel", subjectType: "run", subjectId: runId, detail: { from: current.state } });
     return { ok: true, machineId: current.machineId, from: current.state, cancelledAttemptIds } as const;
   });
 }
@@ -284,10 +300,14 @@ export function retryableNodes(snapshot: FlowSnapshot, current: readonly { flowN
  * joins the end of its Machine's queue with the retry context waiting for the
  * chosen Node. A Real Retry checks the logins again before it continues.
  */
-export async function retryRun(db: Db, runId: string, flowNodeId: string, note: string, actorEmail: string, now: Date): Promise<RetryResult> {
+export async function retryRun(db: Db, orgId: string, runId: string, flowNodeId: string, note: string, actorEmail: string, now: Date): Promise<RetryResult> {
   if (!/^[0-9a-f-]{36}$/i.test(runId)) return { ok: false, reason: "not-found" };
   return db.transaction(async (tx) => {
-    const [current] = await tx.select().from(run).where(eq(run.id, runId)).for("update");
+    const [current] = await tx
+      .select()
+      .from(run)
+      .where(and(eq(run.id, runId), eq(run.orgId, orgId)))
+      .for("update");
     if (!current) return { ok: false, reason: "not-found" } as const;
     if (current.state !== "failed" && current.state !== "interrupted") return { ok: false, reason: "not-retryable" } as const;
     if (!current.machineId) return { ok: false, reason: "no-machine" } as const;
@@ -317,6 +337,7 @@ export async function retryRun(db: Db, runId: string, flowNodeId: string, note: 
       })
       .where(eq(run.id, runId));
     await recordAudit(tx, {
+      orgId,
       actorEmail,
       action: "run.retry",
       subjectType: "run",
@@ -508,12 +529,12 @@ export async function clearTurnTargetsBefore(db: Db, cutoff: Date): Promise<numb
  * The finished Agent Attempts of one Node in earlier Runs, newest first (#105): what its
  * history row shows, so a Member can see whether a change to the Node helped.
  */
-export async function nodeAttemptHistory(db: Db, flowId: string, flowNodeId: string, exceptRunId: string, limit = 10) {
+export async function nodeAttemptHistory(db: Db, orgId: string, flowId: string, flowNodeId: string, exceptRunId: string, limit = 10) {
   return db
     .select({ runId: attempt.runId, at: attempt.startedAt, turns: attempt.turns })
     .from(attempt)
     .innerJoin(run, eq(run.id, attempt.runId))
-    .where(and(eq(run.flowId, flowId), eq(attempt.flowNodeId, flowNodeId), ne(attempt.runId, exceptRunId), eq(attempt.superseded, false), isNotNull(attempt.endedAt), isNotNull(attempt.turns)))
+    .where(and(eq(run.orgId, orgId), eq(run.flowId, flowId), eq(attempt.flowNodeId, flowNodeId), ne(attempt.runId, exceptRunId), eq(attempt.superseded, false), isNotNull(attempt.endedAt), isNotNull(attempt.turns)))
     .orderBy(desc(attempt.startedAt))
     .limit(limit);
 }
@@ -580,12 +601,12 @@ const runSortExpr: Record<RunSort["by"], SQL> = {
  * The Runs list (TRK-7): filters combine; newest first unless a `sort` is given
  * (applied before paging, empty values last); paginated, with the page clamped to the last one.
  */
-export async function listRuns(db: Db, filters: RunFilters, page = 1, size = RUNS_PAGE_SIZE, sort?: RunSort) {
-  const conditions: SQL[] = [];
+export async function listRuns(db: Db, orgId: string, filters: RunFilters, page = 1, size = RUNS_PAGE_SIZE, sort?: RunSort) {
+  const conditions: SQL[] = [eq(run.orgId, orgId)];
   if (filters.state) conditions.push(eq(run.state, filters.state));
   if (filters.flowId) conditions.push(eq(run.flowId, filters.flowId));
   if (filters.machineId) conditions.push(eq(run.machineId, filters.machineId));
-  const where = conditions.length > 0 ? and(...conditions) : undefined;
+  const where = and(...conditions);
   const [{ total } = { total: 0 }] = await db.select({ total: sql<number>`count(*)::int` }).from(run).where(where);
   const current = Math.min(Math.max(1, page), Math.max(1, Math.ceil(total / size)));
   const rows = await db
@@ -606,7 +627,7 @@ export async function listRuns(db: Db, filters: RunFilters, page = 1, size = RUN
  * Every Run that opened a pull request, newest first. Not paginated: the Pull
  * requests page matches them to GitHub's open pull requests.
  */
-export async function listPullRequests(db: Db) {
+export async function listPullRequests(db: Db, orgId: string) {
   return db
     .select({ ...runListColumns, branch: run.branch, pullRequestUrl: run.pullRequestUrl, starterMemberId: run.starterMemberId })
     .from(run)
@@ -614,18 +635,18 @@ export async function listPullRequests(db: Db) {
     .innerJoin(project, eq(project.id, runProjectId))
     .leftJoin(flow, eq(flow.id, run.flowId))
     .innerJoin(member, eq(member.id, run.starterMemberId))
-    .where(isNotNull(run.pullRequestNumber))
+    .where(and(eq(run.orgId, orgId), isNotNull(run.pullRequestNumber)))
     .orderBy(desc(run.queuedAt), desc(run.id));
 }
 
 /** How many Runs are in each state, for the Runs page's summary. */
-export async function runStateCounts(db: Db): Promise<Partial<Record<RunState, number>>> {
-  const rows = await db.select({ state: run.state, n: sql<number>`count(*)::int` }).from(run).groupBy(run.state);
+export async function runStateCounts(db: Db, orgId: string): Promise<Partial<Record<RunState, number>>> {
+  const rows = await db.select({ state: run.state, n: sql<number>`count(*)::int` }).from(run).where(eq(run.orgId, orgId)).groupBy(run.state);
   return Object.fromEntries(rows.map((r) => [r.state, r.n]));
 }
 
 /** Everything the Run page shows (TRK-1, TRK-2). */
-export async function getRunView(db: Db, runId: string) {
+export async function getRunView(db: Db, orgId: string, runId: string) {
   if (!/^[0-9a-f-]{36}$/i.test(runId)) return null;
   const [row] = await db
     .select({ run, ticket, project, starter: { email: member.email, name: member.name, pictureUrl: member.pictureUrl }, machineOwnerId: machine.memberId, machineName: machine.name, machineConnected: machine.connected, machineUsage: machine.usage })
@@ -634,7 +655,7 @@ export async function getRunView(db: Db, runId: string) {
     .innerJoin(project, eq(project.id, runProjectId))
     .innerJoin(member, eq(member.id, run.starterMemberId))
     .leftJoin(machine, eq(machine.id, run.machineId))
-    .where(eq(run.id, runId));
+    .where(and(eq(run.id, runId), eq(run.orgId, orgId)));
   if (!row) return null;
   // Null once the Machine was removed.
   const [machineOwner] = row.machineOwnerId

@@ -90,5 +90,11 @@ export async function startSampleBatch(
 ) {
   const flowId = await sampleFlowId(db, slug);
   const flowSnapshot = (await buildFlowSnapshot(db, flowId))!;
-  return startBatch(db, { flowId, flowSnapshot, starter, machineId, extraInstructions, ticketIds }, now);
+  // The Runs belong to the Organization of the (first) Ticket's Project.
+  const [owner] = await db
+    .select({ orgId: schema.project.orgId })
+    .from(schema.ticket)
+    .innerJoin(schema.project, eq(schema.project.id, schema.ticket.projectId))
+    .where(eq(schema.ticket.id, ticketIds[0]!));
+  return startBatch(db, { orgId: owner!.orgId!, flowId, flowSnapshot, starter, machineId, extraInstructions, ticketIds }, now);
 }

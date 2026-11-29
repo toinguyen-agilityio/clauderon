@@ -15,6 +15,11 @@ export async function listProjects(db: Db, orgId: string): Promise<Project[]> {
   return db.select().from(project).where(eq(project.orgId, orgId)).orderBy(asc(project.owner), asc(project.repo));
 }
 
+/** Every Project of every Organization: only for the Gateway, which serves all Machines (ADR 0013). */
+export async function listAllProjects(db: Db): Promise<Project[]> {
+  return db.select().from(project).orderBy(asc(project.owner), asc(project.repo));
+}
+
 export async function getProject(db: Db, orgId: string, id: string): Promise<Project | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const [row] = await db.select().from(project).where(and(eq(project.id, id), eq(project.orgId, orgId)));

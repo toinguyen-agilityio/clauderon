@@ -7,6 +7,7 @@ import {
   memberRow,
   memorySocketPair,
   machineRow,
+  orgRow,
   projectRow,
   sampleFlowId,
   startSampleBatch,
@@ -19,6 +20,8 @@ const TOKEN = "ann-machine-token";
 
 let test: TestDatabase;
 let db: Db;
+/** The Organization the fixtures put Projects in. */
+const acme = () => orgRow(db).then((o) => o.id);
 
 beforeAll(async () => {
   test = await createTestDatabase();
@@ -130,7 +133,7 @@ describe("Run engine", () => {
       };
       const start = await startBatch(
         db,
-        { flowId, flowSnapshot, starter: ctx.member, machineId: ctx.machine.id, extraInstructions: "", ticketIds: [], direct: [{ projectId: ctx.project.id, title: "Do the plan", input, attachments: files.map((f) => sealAttachment({ name: f.name, data: Buffer.from(f.data) }, SESSION_SECRET)) }] },
+        { orgId: ctx.project.orgId!, flowId, flowSnapshot, starter: ctx.member, machineId: ctx.machine.id, extraInstructions: "", ticketIds: [], direct: [{ projectId: ctx.project.id, title: "Do the plan", input, attachments: files.map((f) => sealAttachment({ name: f.name, data: Buffer.from(f.data) }, SESSION_SECRET)) }] },
         ctx.clock.now(),
       );
       if (!start.ok) throw new Error("start failed");
@@ -187,7 +190,7 @@ describe("Run engine", () => {
         await agentVersion("0.6.0+abc");
         ctx.agent.respond("workspace.prepare", ({ runId, attachments }, a) => a.send("workspace.ready", { runId, worktreePath: `/w/${runId}`, attachments: attachments?.length }));
         const entry = (run.flowSnapshot as { nodes: { id: string; kind: string }[] }).nodes.find((n) => n.kind === "input")!;
-        expect(await retryRun(db, run.id, entry.id, "", ctx.member.email, ctx.clock.now())).toMatchObject({ ok: true });
+        expect(await retryRun(db, await acme(), run.id, entry.id, "", ctx.member.email, ctx.clock.now())).toMatchObject({ ok: true });
         await ctx.gateway.engine.schedule(ctx.machine.id);
         await ctx.flush();
         expect(await getRun(db, run.id)).toMatchObject({ state: "succeeded" });
@@ -230,7 +233,7 @@ describe("Run engine", () => {
     await flush();
 
     expect(await getRun(db, start.ok ? start.runIds[0]! : "")).toMatchObject({ state: "succeeded", pullRequestNumber: null });
-    const [ticket] = await listTicketsWithRuns(db);
+    const [ticket] = await listTicketsWithRuns(db, await acme());
     expect(ticketStatus({ issueState: "open" }, ticket!.runs.map((r) => ({ ...r, pullRequestState: null })))).toBe("Open");
   });
 
@@ -364,7 +367,7 @@ describe("Cancel (RUN-8, spec M3 §5)", () => {
     const [first, second] = start.runIds as [string, string];
     expect((await getRun(db, second))!.state).toBe("queued");
 
-    const cancelled = await cancelRun(db, first, member.email, clock.now());
+    const cancelled = await cancelRun(db, await acme(), first, member.email, clock.now());
     if (!cancelled.ok) throw new Error("cancel failed");
     expect(cancelled.cancelledAttemptIds).toEqual([held[0]!.attemptId]);
     expect((await getRun(db, first))!.state).toBe("cancelled");
@@ -391,15 +394,15 @@ describe("Cancel (RUN-8, spec M3 §5)", () => {
     if (!start.ok) throw new Error("start failed");
     const [queued, failing] = start.runIds as [string, string];
 
-    expect(await cancelRun(db, queued, member.email, clock.now())).toMatchObject({ ok: true, from: "queued", cancelledAttemptIds: [] });
+    expect(await cancelRun(db, await acme(), queued, member.email, clock.now())).toMatchObject({ ok: true, from: "queued", cancelledAttemptIds: [] });
     await gateway.engine.schedule(machine.id);
     await flush();
     expect((await getRun(db, failing))!.state).toBe("failed");
 
-    expect(await cancelRun(db, failing, member.email, clock.now())).toMatchObject({ ok: true, from: "failed" });
+    expect(await cancelRun(db, await acme(), failing, member.email, clock.now())).toMatchObject({ ok: true, from: "failed" });
     expect((await getRun(db, failing))!.state).toBe("cancelled");
-    expect(await cancelRun(db, failing, member.email, clock.now())).toEqual({ ok: false, reason: "ended" });
-    expect(await cancelRun(db, "00000000-0000-0000-0000-000000000000", member.email, clock.now())).toEqual({ ok: false, reason: "not-found" });
+    expect(await cancelRun(db, await acme(), failing, member.email, clock.now())).toEqual({ ok: false, reason: "ended" });
+    expect(await cancelRun(db, await acme(), "00000000-0000-0000-0000-000000000000", member.email, clock.now())).toEqual({ ok: false, reason: "not-found" });
   });
 });
 
@@ -463,7 +466,7 @@ describe("Worktree cleanup (RUN-14, T4-7)", () => {
     expect((await getRun(db, second))!.state).toBe("failed");
     expect(agent.of("workspace.cleanup")).toEqual([]);
 
-    const cancelled = await cancelRun(db, first, member.email, clock.now());
+    const cancelled = await cancelRun(db, await acme(), first, member.email, clock.now());
     if (!cancelled.ok) throw new Error("cancel failed");
     await gateway.machines.command({ type: "run.cancel", machineId: machine.id, runId: first, attemptIds: cancelled.cancelledAttemptIds });
     await flush();
@@ -579,13 +582,13 @@ describe("Node inspector data (#105)", () => {
     const [first, second] = start.runIds as [string, string];
     const run = (await getRun(db, second))!;
     const code = (await attemptsOfRun(db, second)).find((a) => a.turns)!;
-    const history = await nodeAttemptHistory(db, run.flowId!, code.flowNodeId, second);
+    const history = await nodeAttemptHistory(db, await acme(), run.flowId!, code.flowNodeId, second);
     expect(history.map((h) => h.runId)).toEqual([first]);
     expect(history[0]!.turns).toHaveLength(1);
 
     // An Attempt without turns (an older Agent, or from before the Inspector) is left out, not shown as zeros.
     await db.update(schema.attempt).set({ turns: null }).where(sql`${schema.attempt.runId} = ${first}`);
-    expect(await nodeAttemptHistory(db, run.flowId!, code.flowNodeId, second)).toEqual([]);
+    expect(await nodeAttemptHistory(db, await acme(), run.flowId!, code.flowNodeId, second)).toEqual([]);
   });
 });
 
