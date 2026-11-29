@@ -65,6 +65,7 @@ export async function viewFlows(deps: AppDeps, org: OrgContext) {
   const locks = await flowLocks(
     deps.db,
     rows.filter((r) => !r.isSample).map((r) => r.id),
+    org.id,
   );
   const flows: FlowView[] = [];
   const libraryById = new Map(library.map((n) => [n.id, n]));
@@ -151,7 +152,7 @@ export type EditorData = {
 export async function editorData(deps: AppDeps, org: OrgContext, flowId: string): Promise<EditorData | null> {
   const [detail, library] = await Promise.all([loadFlowDetail(deps.db, org.id, flowId), loadLibrary(deps.db, org.id)]);
   if (!detail) return null;
-  const lock = detail.flow.isSample ? null : ((await flowLocks(deps.db, [flowId])).get(flowId) ?? null);
+  const lock = detail.flow.isSample ? null : ((await flowLocks(deps.db, [flowId], org.id)).get(flowId) ?? null);
   return {
     flow: { id: detail.flow.id, name: detail.flow.name, isSample: detail.flow.isSample },
     library,
@@ -331,7 +332,7 @@ export type FlowHistoryView = {
 export async function viewFlowHistory(deps: AppDeps, org: OrgContext, flowId: string): Promise<FlowHistoryView | null> {
   const [list, exists] = await Promise.all([listFlowHistory(deps.db, org.id, flowId), flowExists(deps.db, flowId)]);
   if (list.length === 0) return null;
-  const lock = exists ? ((await flowLocks(deps.db, [flowId])).get(flowId) ?? null) : null;
+  const lock = exists ? ((await flowLocks(deps.db, [flowId], org.id)).get(flowId) ?? null) : null;
   return {
     flowId,
     name: list[0]!.flowName,

@@ -8,6 +8,7 @@ import {
   createNode,
   deleteFlow,
   deleteNode,
+  flowLocks,
   getFlowVersion,
   importFlow,
   listFlowHistory,
@@ -126,6 +127,21 @@ describe("Nodes by Organization", () => {
     expect(await deleteNode(db, a, sample.id)).toEqual({ ok: false, reason: "not-found" });
     expect(await updateNode(db, a, theirs.id, definition, who, now)).toEqual({ ok: false, reason: "not-found" });
     expect(await deleteNode(db, a, theirs.id)).toEqual({ ok: false, reason: "not-found" });
+  });
+});
+
+describe("Locks by Organization", () => {
+  it("never name another Organization's Run on a shared sample", async () => {
+    const sample = await sampleFlow();
+    const [m] = await db.insert(schema.member).values({ email: who }).returning();
+    const [batch] = await db.insert(schema.batch).values({ orgId: b, flowId: sample.id, starterMemberId: m!.id }).returning();
+    const [project] = await db.insert(schema.project).values({ orgId: b, owner: "b", repo: "web", baseBranch: "main", enabledByEmail: who }).returning();
+    await db.insert(schema.run).values({ orgId: b, batchId: batch!.id, projectId: project!.id, flowId: sample.id, flowSnapshot: {}, starterMemberId: m!.id });
+    expect((await flowLocks(db, [sample.id], a)).get(sample.id)).toBeUndefined();
+    expect((await flowLocks(db, [sample.id], b)).get(sample.id)).toBeDefined();
+    const used = (await listLibraryRows(db, a)).flatMap((n) => n.usedBy).filter((u) => u.flowId === sample.id);
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.every((u) => u.lock === null)).toBe(true);
   });
 });
 

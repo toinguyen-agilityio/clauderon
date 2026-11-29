@@ -34,7 +34,7 @@ export async function listLibraryRows(db: Db, orgId: string): Promise<LibraryRow
     .from(flowNode)
     .innerJoin(flow, eq(flow.id, flowNode.flowId))
     .where(flowVisibleTo(orgId));
-  const locks = await flowLocks(db, [...new Set(uses.map((u) => u.flowId))]);
+  const locks = await flowLocks(db, [...new Set(uses.map((u) => u.flowId))], orgId);
   return nodes.map((n) => ({
     id: n.id,
     name: n.name,

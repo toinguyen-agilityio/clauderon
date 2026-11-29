@@ -74,15 +74,17 @@ export type FlowLock = { runId: string; state: (typeof run.$inferSelect)["state"
 
 /**
  * The Flows locked by an Active Run (FLW-7): the oldest such
- * Run of each. A query over `run`, never a stored flag, so it cannot be left behind.
+ * Run of each. A query over `run`, never a stored flag, so it cannot be left behind. Shown to an
+ * Organization, pass `orgId`: a shared sample is used by every Organization, and a lock must never name
+ * another one's Run (ADR 0013).
  */
-export async function flowLocks(db: Db, flowIds: readonly string[]): Promise<Map<string, FlowLock>> {
+export async function flowLocks(db: Db, flowIds: readonly string[], orgId?: string): Promise<Map<string, FlowLock>> {
   const locks = new Map<string, FlowLock>();
   if (flowIds.length === 0) return locks;
   const rows = await db
     .select({ flowId: run.flowId, runId: run.id, state: run.state })
     .from(run)
-    .where(and(inArray(run.flowId, [...flowIds]), notInArray(run.state, ["succeeded", "cancelled"])))
+    .where(and(inArray(run.flowId, [...flowIds]), notInArray(run.state, ["succeeded", "cancelled"]), orgId ? eq(run.orgId, orgId) : undefined))
     .orderBy(asc(run.queuedAt), asc(run.id));
   for (const r of rows) if (r.flowId && !locks.has(r.flowId)) locks.set(r.flowId, { runId: r.runId, state: r.state });
   return locks;
