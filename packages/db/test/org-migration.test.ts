@@ -23,7 +23,12 @@ async function oldRows(db: Db) {
     sql`insert into ticket (project_id, number, title, issue_state, url, synced_at) values (${project}, 1, 'One', 'open', 'https://github.com/acme/web/issues/1', now()) returning id`,
   );
   await db.execute(sql`insert into node (name, kind, is_sample, updated_by_email) values ('Sample', 'agent', true, 'seed'), ('Mine', 'agent', false, 'ann@example.com')`);
-  await db.execute(sql`insert into flow (name, is_sample, updated_by_email) values ('Sample', true, 'seed'), ('Mine', false, 'ann@example.com')`);
+  await db.execute(sql`insert into flow (name, is_sample, updated_by_email) values ('Sample', true, 'seed')`);
+  const mine = await ids(sql`insert into flow (name, is_sample, updated_by_email) values ('Mine', false, 'ann@example.com') returning id`);
+  // A version of a live Flow and one of a Flow deleted since (history has no foreign key).
+  await db.execute(
+    sql`insert into flow_version (flow_id, seq, kind, actor_email, flow_name, snapshot) values (${mine}, 1, 'create', 'ann@example.com', 'Mine', '{}'), (gen_random_uuid(), 1, 'create', 'ann@example.com', 'Gone', '{}')`,
+  );
   const batch = await ids(sql`insert into batch (starter_member_id) values (${ann}) returning id`);
   await db.execute(sql`insert into run (batch_id, ticket_id, flow_snapshot, starter_member_id) values (${batch}, ${ticket}, '{}', ${ann})`);
   await db.execute(
@@ -62,6 +67,7 @@ describe("organizations migrations", () => {
       [true, null],
     ]);
     expect(await db.select({ o: schema.githubAccess.orgId, last4: schema.githubAccess.tokenLast4 }).from(schema.githubAccess)).toEqual([{ o: org, last4: "abcd" }]);
+    expect((await db.select({ o: schema.flowVersion.orgId }).from(schema.flowVersion)).map((v) => v.o)).toEqual([org, org]);
   });
 
   it("creates no Organization on an empty database", async () => {

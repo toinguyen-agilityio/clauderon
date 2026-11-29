@@ -361,6 +361,8 @@ export const flowVersion = pgTable(
   {
     id: id(),
     flowId: uuid("flow_id").notNull(),
+    /** The Flow's Organization, kept here because the history outlives the Flow; null for a sample's history. */
+    orgId: orgId(),
     seq: integer("seq").notNull(),
     kind: text("kind").$type<FlowVersionKind>().notNull(),
     actorEmail: text("actor_email").notNull(),
@@ -370,7 +372,11 @@ export const flowVersion = pgTable(
     summary: jsonb("summary").$type<FlowChange[]>().notNull().default([]),
     detail: jsonb("detail").$type<FlowVersionDetail>().notNull().default({}),
   },
-  (t) => [uniqueIndex("flow_version_flow_seq_idx").on(t.flowId, t.seq), index("flow_version_kind_at_idx").on(t.kind, t.at)],
+  (t) => [
+    uniqueIndex("flow_version_flow_seq_idx").on(t.flowId, t.seq),
+    index("flow_version_kind_at_idx").on(t.kind, t.at),
+    index("flow_version_org_idx").on(t.orgId),
+  ],
 );
 
 export type FlowVersionDetail = { clonedFrom?: string; restoredFromVersionId?: string; nodeId?: string; nodeName?: string };

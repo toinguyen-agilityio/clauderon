@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { CLAUDE_MODELS, NODE_KINDS, OUTPUT_TYPES, type ClaudeModel, type Flow, type NodeDefinition, type FlowSnapshot, type LibraryNode, type NodeInput, type NodeOutput } from "@clauderon/core";
 import type { Db } from "./client";
 import { recordFlowVersion } from "./flow-history";
@@ -6,9 +6,14 @@ import { flow, flowEdge, flowNode, node, run } from "./schema";
 
 const isOutputType = (t: string): t is NodeInput["type"] => (OUTPUT_TYPES as readonly string[]).includes(t);
 
+/** The Flows an Organization can read: its own and the samples (ADR 0013). Only its own can change. */
+export const flowVisibleTo = (orgId: string) => or(eq(flow.orgId, orgId), isNull(flow.orgId));
+/** The library Nodes an Organization can read and place: its own and the samples. */
+export const nodeVisibleTo = (orgId: string) => or(eq(node.orgId, orgId), isNull(node.orgId));
+
 /** The Node library in the shape the domain core validates. */
-export async function loadLibrary(db: Db): Promise<LibraryNode[]> {
-  const rows = await db.select().from(node);
+export async function loadLibrary(db: Db, orgId: string): Promise<LibraryNode[]> {
+  const rows = await db.select().from(node).where(nodeVisibleTo(orgId));
   return rows.map((n) => ({
     id: n.id,
     name: n.name,
@@ -33,8 +38,8 @@ export async function loadFlow(db: Db, flowId: string): Promise<Flow> {
   };
 }
 
-export async function listFlows(db: Db) {
-  return db.select().from(flow).orderBy(flow.name);
+export async function listFlows(db: Db, orgId: string) {
+  return db.select().from(flow).where(flowVisibleTo(orgId)).orderBy(flow.name);
 }
 
 /** The Flow as it is now, frozen into `run.flow_snapshot` at Start. */
@@ -98,7 +103,7 @@ export type FlowListRow = {
 };
 
 /** Every Flow with its number of placed Nodes, for the Flows page (FLW-9). */
-export async function listFlowRows(db: Db): Promise<FlowListRow[]> {
+export async function listFlowRows(db: Db, orgId: string): Promise<FlowListRow[]> {
   return db
     .select({
       id: flow.id,
@@ -109,9 +114,11 @@ export async function listFlowRows(db: Db): Promise<FlowListRow[]> {
       updatedByName: sql<string | null>`(select member.name from member where member.email = "flow"."updated_by_email")`,
       updatedAt: flow.updatedAt,
       nodeCount: sql<number>`(select count(*)::int from flow_node where flow_node.flow_id = "flow"."id")`,
-      runCount: sql<number>`(select count(*)::int from run where run.flow_id = "flow"."id")`,
+      // A sample is used by every Organization; count only this one's Runs.
+      runCount: sql<number>`(select count(*)::int from run where run.flow_id = "flow"."id" and run.org_id = ${orgId})`,
     })
     .from(flow)
+    .where(flowVisibleTo(orgId))
     .orderBy(flow.name);
 }
 
@@ -120,11 +127,15 @@ export async function listFlowRows(db: Db): Promise<FlowListRow[]> {
  * Flow starts with exactly one (FLW-5). The seeded Ticket Input is preferred;
  * if the library has no Input Node the Flow starts empty.
  */
-export async function createFlow(db: Db, name: string, actorEmail: string, now: Date): Promise<{ id: string; name: string; versionId: string }> {
+export async function createFlow(db: Db, orgId: string, name: string, actorEmail: string, now: Date): Promise<{ id: string; name: string; versionId: string }> {
   return db.transaction(async (tx) => {
-    const tickets = await tx.select({ id: node.id, slug: node.slug }).from(node).where(inArray(node.kind, ["input", "ticket"])).orderBy(asc(node.createdAt));
+    const tickets = await tx
+      .select({ id: node.id, slug: node.slug })
+      .from(node)
+      .where(and(inArray(node.kind, ["input", "ticket"]), nodeVisibleTo(orgId)))
+      .orderBy(asc(node.createdAt));
     const ticket = tickets.find((t) => t.slug === "ticket") ?? tickets[0];
-    const [created] = await tx.insert(flow).values({ name, isSample: false, updatedByEmail: actorEmail, updatedAt: now }).returning();
+    const [created] = await tx.insert(flow).values({ orgId, name, isSample: false, updatedByEmail: actorEmail, updatedAt: now }).returning();
     if (ticket) await tx.insert(flowNode).values({ flowId: created!.id, nodeId: ticket.id, x: 0, y: 0 });
     const version = await recordFlowVersion(tx, { flowId: created!.id, kind: "create", actorEmail, now });
     return { id: created!.id, name: created!.name, versionId: version!.id };
@@ -142,14 +153,14 @@ export function copyName(name: string, taken: ReadonlySet<string>): string {
  * Copies a Flow, its placements and edges into a new non-sample Flow named
  * `<name> (copy)`, or `(copy 2)`, `(copy 3)`… when that is taken (FLW-8). Library Nodes are shared, not copied.
  */
-export async function cloneFlow(db: Db, flowId: string, actorEmail: string, now: Date): Promise<{ id: string; name: string; versionId: string } | null> {
+export async function cloneFlow(db: Db, orgId: string, flowId: string, actorEmail: string, now: Date): Promise<{ id: string; name: string; versionId: string } | null> {
   return db.transaction(async (tx) => {
-    const [source] = await tx.select().from(flow).where(eq(flow.id, flowId));
+    const [source] = await tx.select().from(flow).where(and(eq(flow.id, flowId), flowVisibleTo(orgId)));
     if (!source) return null;
-    const taken = new Set((await tx.select({ name: flow.name }).from(flow)).map((r) => r.name));
+    const taken = new Set((await tx.select({ name: flow.name }).from(flow).where(flowVisibleTo(orgId))).map((r) => r.name));
     const [copy] = await tx
       .insert(flow)
-      .values({ name: copyName(source.name, taken), isSample: false, clonedFromId: source.id, updatedByEmail: actorEmail, updatedAt: now })
+      .values({ orgId, name: copyName(source.name, taken), isSample: false, clonedFromId: source.id, updatedByEmail: actorEmail, updatedAt: now })
       .returning();
     const placements = await tx.select().from(flowNode).where(eq(flowNode.flowId, flowId));
     const ids = new Map<string, string>();
@@ -189,15 +200,15 @@ export type DeleteFlowResult =
   | { ok: false; reason: "locked"; lock: FlowLock };
 
 /**
- * Deletes a Flow (FLW-9), samples included, refused for a Flow locked by an
+ * Deletes one of the Organization's own Flows (FLW-9; samples are read-only, ADR 0013), refused for a Flow locked by an
  * Active Run (FLW-7). Checked here, not only in the page. Ended Runs stay in the
  * history: their `flow_id` becomes null and they keep their Flow snapshot.
  */
-export async function deleteFlow(db: Db, flowId: string, actorEmail: string, now: Date): Promise<DeleteFlowResult> {
+export async function deleteFlow(db: Db, orgId: string, flowId: string, actorEmail: string, now: Date): Promise<DeleteFlowResult> {
   // The row lock makes a Start of this Flow (`startBatch` locks it too) wait for the delete, or
   // the delete wait for the Start and then see its Run: never a Run whose Flow vanishes under it.
   return db.transaction(async (tx) => {
-    const [row] = await tx.select().from(flow).where(eq(flow.id, flowId)).for("update");
+    const [row] = await tx.select().from(flow).where(and(eq(flow.id, flowId), eq(flow.orgId, orgId))).for("update");
     if (!row) return { ok: false, reason: "not-found" } as const;
     const lock = (await flowLocks(tx, [flowId])).get(flowId);
     if (lock) return { ok: false, reason: "locked", lock } as const;
@@ -225,8 +236,8 @@ export type FlowGraphInput = {
 };
 
 /** A Flow with what the editor needs beyond the domain shape: labels and extra instructions. */
-export async function loadFlowDetail(db: Db, flowId: string) {
-  const [row] = await db.select().from(flow).where(eq(flow.id, flowId));
+export async function loadFlowDetail(db: Db, orgId: string, flowId: string) {
+  const [row] = await db.select().from(flow).where(and(eq(flow.id, flowId), flowVisibleTo(orgId)));
   if (!row) return null;
   const nodes = await db.select().from(flowNode).where(eq(flowNode.flowId, flowId));
   const { edges } = await loadFlow(db, flowId);
@@ -251,14 +262,20 @@ export type SaveFlowResult =
   | { ok: false; reason: "locked"; lock: FlowLock };
 
 /**
- * Stores a Flow's graph (FLW-3, FLW-6), samples included: a Flow locked by an
+ * Stores the graph of one of the Organization's own Flows (FLW-3, FLW-6; samples are read-only, ADR 0013): a Flow locked by an
  * Active Run is refused here, on the server, not only in the editor (FLW-7). The graph
  * is saved even with problems so work is not lost (FLW-5); Start refuses it.
  */
-export async function saveFlow(db: Db, flowId: string, input: FlowGraphInput, actorEmail: string, now: Date): Promise<SaveFlowResult> {
+export async function saveFlow(db: Db, orgId: string, flowId: string, input: FlowGraphInput, actorEmail: string, now: Date): Promise<SaveFlowResult> {
   return db.transaction(async (tx) => {
-    const [row] = await tx.select().from(flow).where(eq(flow.id, flowId)).for("update");
+    const [row] = await tx.select().from(flow).where(and(eq(flow.id, flowId), eq(flow.orgId, orgId))).for("update");
     if (!row) return { ok: false, reason: "not-found" };
+    // Node ids come from the browser too; one the Organization cannot read must not be placed.
+    const nodeIds = [...new Set(input.nodes.map((n) => n.nodeId))];
+    if (nodeIds.length > 0) {
+      const usable = await tx.select({ id: node.id }).from(node).where(and(inArray(node.id, nodeIds), nodeVisibleTo(orgId)));
+      if (usable.length !== nodeIds.length) return { ok: false, reason: "bad-ids" };
+    }
       const lock = (await flowLocks(tx as unknown as Db, [flowId])).get(flowId);
     if (lock) return { ok: false, reason: "locked", lock };
 
@@ -310,20 +327,23 @@ export type ImportFlowPlan = {
  * Creates a non-sample Flow from an imported file (issue #98), with any Nodes it needs that the
  * library lacks, in one transaction. Nothing existing is changed: only rows are added.
  */
-export async function importFlow(db: Db, plan: ImportFlowPlan, actorEmail: string, now: Date): Promise<{ id: string; name: string; createdNodes: number; versionId: string }> {
+export async function importFlow(db: Db, orgId: string, plan: ImportFlowPlan, actorEmail: string, now: Date): Promise<{ id: string; name: string; createdNodes: number; versionId: string }> {
   return db.transaction(async (tx) => {
+    const wanted = plan.nodes.flatMap((n) => (n.existingId ? [n.existingId] : []));
+    const usable = new Set(wanted.length === 0 ? [] : (await tx.select({ id: node.id }).from(node).where(and(inArray(node.id, wanted), nodeVisibleTo(orgId)))).map((r) => r.id));
     const nodeIds = new Map<string, string>();
     let createdNodes = 0;
     for (const n of plan.nodes) {
-      if (n.existingId) {
+      // A Node another Organization owns is never reused: the import makes its own.
+      if (n.existingId && usable.has(n.existingId)) {
         nodeIds.set(n.ref, n.existingId);
         continue;
       }
-      const [made] = await tx.insert(node).values({ ...n.definition, isSample: false, updatedByEmail: actorEmail, updatedAt: now }).returning({ id: node.id });
+      const [made] = await tx.insert(node).values({ ...n.definition, orgId, isSample: false, updatedByEmail: actorEmail, updatedAt: now }).returning({ id: node.id });
       nodeIds.set(n.ref, made!.id);
       createdNodes++;
     }
-    const [created] = await tx.insert(flow).values({ name: plan.name, isSample: false, updatedByEmail: actorEmail, updatedAt: now }).returning();
+    const [created] = await tx.insert(flow).values({ orgId, name: plan.name, isSample: false, updatedByEmail: actorEmail, updatedAt: now }).returning();
     const placementIds = new Map<string, string>();
     for (const p of plan.placements) {
       const [made] = await tx
