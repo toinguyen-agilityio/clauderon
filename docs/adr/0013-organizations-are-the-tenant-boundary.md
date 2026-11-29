@@ -11,16 +11,15 @@ The app served one team: anyone on the allowlist saw every Project, Flow, Run an
 - **The same repository** may be a Project in several Organizations, once in each; each reads GitHub with its own token.
 - **Operators** stay an app-level role from the configuration with no Organization powers: inside an Organization they have only their Role there.
 - **Existing data** moves into one Organization named Agility (`agility`). Allowlisted Members become its Members; Operators, who live in the configuration and cannot be read by SQL, join as Owners at their next request. A fresh database gets no Organization from the migrations.
-- **URLs and sign-in** come next: `/o/<slug>/…` with a switcher and the last-used Organization at `/`; open Google sign-in with a default Organization for someone without an Invitation; Invitations by email, not sent by the app, valid only for that Google account, with no expiry, revocable; and managing an Organization (Roles, removing Members and leaving, both refused while that person has Active Runs there, renaming, deleting).
+- **Addresses**: every page of an Organization is at `/o/<slug>/…` (`proxy.ts` rewrites it and names the Organization in a header the server checks against the Member's memberships; any other slug is a 404). `/` and old addresses open the last Organization worked in. A switcher in the sidebar lists the Member's Organizations and Invitations.
+- **Sign-in is open** to every verified Google account; the allowlist no longer decides access. Someone in no Organization gets one of their own, unless Invitations wait (the Welcome page offers them). An allowed email that never signed in became an Invitation to Agility.
+- **Invitations** are by email, never sent by the app: the inviter copies a link that works only for that Google account. Only a hash of its token is stored, so copying again makes a new link and the old one stops working. No expiry; revocable.
+- **Managing**: Owners change Roles; removing a Member and leaving are refused while that person has Active Runs there and for the last Owner; Owners rename the Organization and delete it, typing its name, once none of its Runs is Active. Deleting removes everything in it and keeps the Members' Machines.
+- **The Gateway** streams a Run and its logs only to Members of its Organization; a notification carries the Organization so it opens the Run there. The Machines page shows the Machines of the Organization's Members, with only its own Runs in their queues.
 
 ## Rollout
 
-Web and Gateway restart separately, so the schema expands first and contracts later:
-
-1. **Tenancy foundation**: migrations 0020 (tables, nullable `org_id`), 0021 (backfill into Agility), 0022 (token per Organization, repository unique per Organization, samples without an Organization) and 0023 (`flow_version.org_id`); queries scoped by Organization; the web app works in the Member's first Organization. Saving the GitHub token can fail while web instances of both versions run.
-2. **Routes and switcher**: `/o/[slug]`, browser sockets and notices per Organization, `org_id` made `NOT NULL`.
-3. **Open sign-in and Invitations**: the allowlist goes, its entries become Invitations.
-4. **Managing an Organization**.
+Web and Gateway restart separately, so the schema expands first and contracts last: 0020 (tables, nullable `org_id`), 0021 (backfill into Agility), 0022 (token per Organization, repository unique per Organization, samples without an Organization), 0023 (`flow_version.org_id`), 0024 (`member.last_org_id`; `org_id` required on Projects, Batches and Runs), 0025 (allowlist entries to Invitations). Saving the GitHub token can fail while web instances of both versions run.
 
 ## Considered Options
 

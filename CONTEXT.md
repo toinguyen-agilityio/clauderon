@@ -11,7 +11,7 @@ A team using the app, and the boundary of its work (ADR 0013): its Projects, Tic
 _Avoid_: Team, workspace, tenant, account, company
 
 **Member**:
-A person who signs in with a Google account whose email is on the app's allowlist, identified by that email, with at most one Machine, shared by all their Organizations; in an Organization, any Member can respond to or cancel any of its Runs, and their email is kept for audit. Open sign-in, where anyone with a Google account gets in and the allowlist goes, is planned (ADR 0013).
+A person who signs in with a verified Google account, identified by that email, with at most one Machine, shared by all their Organizations; they join the Organizations that invite them, or get one of their own. In an Organization, any Member can respond to or cancel any of its Runs, and their email is kept for audit.
 _Avoid_: User, account, admin, username
 
 **Membership**:
@@ -23,11 +23,11 @@ What a Member may do in one Organization: an **Owner** may do everything, and on
 _Avoid_: Permission, admin (for the Operator), group
 
 **Invitation**:
-An Owner's or Admin's offer to an email address to join an Organization with a Role; the app does not send it, and only that Google account can accept it. Planned with open sign-in (ADR 0013).
+An Owner's or Admin's offer to an email address to join an Organization with a Role; the app sends no email, its link works only for that Google account and stays valid until revoked, accepted or declined.
 _Avoid_: Invite link, request
 
 **Operator**:
-Whoever runs the app: holds its configuration and secrets and is the only one who manages the allowlist on the Members page, where they can also remove any Member's Machine; removing a Member's email removes their Machine too. Operator emails are set in the app's configuration and are always allowed. Inside an Organization an Operator has only their Role there; the Organization's GitHub token is set by its Owners and Admins.
+Whoever runs the app: holds its configuration and secrets, and can remove any Member's Machine. Operator emails are set in the app's configuration; an Operator with no Organization joins the oldest one as its Owner. Inside an Organization an Operator has only their Role there.
 _Avoid_: Admin, superuser, Owner (that is a Role)
 
 **Starter**:
