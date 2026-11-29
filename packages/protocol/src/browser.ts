@@ -31,6 +31,8 @@ export const notifyEvent = z.object({
   type: z.literal("notify"),
   kind: z.enum(NOTIFY_KINDS),
   runId: z.string(),
+  /** The Run's Organization, so the notification opens the Run there (ADR 0013); absent from an older Gateway. */
+  orgSlug: z.string().optional(),
   ticketKey: z.string(),
   ticketTitle: z.string(),
   flowName: z.string(),

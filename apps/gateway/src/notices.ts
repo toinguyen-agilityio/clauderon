@@ -32,6 +32,7 @@ export class RunNotices {
         type: "notify",
         kind,
         runId,
+        orgSlug: notice.orgSlug,
         ticketKey: keyOf(notice.projectId, notice.ticketNumber),
         ticketTitle: notice.ticketTitle,
         flowName: notice.flowName,

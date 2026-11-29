@@ -7,7 +7,7 @@ import { Icon } from "./icons";
 import { NOTIFY_KEY, chooseDisplay, notifyTag, notifyText, parseNotify, readEnabled, switchState, type NotifyPermission } from "./notify";
 import { useShellSocket } from "./shell-socket";
 
-type Toast = { id: number; runId: string; title: string; body: string };
+type Toast = { id: number; runId: string; orgSlug?: string; title: string; body: string };
 type Setting = { enabled: boolean; permission: NotifyPermission; unanswered: boolean; toggle: () => void };
 
 const NotifySetting = createContext<Setting | null>(null);
@@ -55,9 +55,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const open = useCallback(
-    (runId: string) => {
+    (runId: string, orgSlug?: string) => {
       window.focus();
-      router.push(`/runs/${encodeURIComponent(runId)}`);
+      const path = `/runs/${encodeURIComponent(runId)}`;
+      // The Run's own Organization, which may not be the one this tab shows (ADR 0013).
+      router.push(orgSlug ? `/o/${orgSlug}${path}` : path);
     },
     [router],
   );
@@ -73,7 +75,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         try {
           const notification = new Notification(title, { body, tag: notifyTag(event) });
           notification.onclick = () => {
-            open(event.runId);
+            open(event.runId, event.orgSlug);
             notification.close();
           };
         } catch {
@@ -82,7 +84,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         return;
       }
       const id = nextId.current++;
-      setToasts((all) => [...all.slice(-3), { id, runId: event.runId, title, body }]);
+      setToasts((all) => [...all.slice(-3), { id, runId: event.runId, orgSlug: event.orgSlug, title, body }]);
       setTimeout(() => dismiss(id), TOAST_MS);
     },
     [open, dismiss],
@@ -138,7 +140,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
                 className="notify-toast-open"
                 onClick={() => {
                   dismiss(t.id);
-                  open(t.runId);
+                  open(t.runId, t.orgSlug);
                 }}
               >
                 {/* Ticket and Node text is rendered as plain text, never as HTML. */}

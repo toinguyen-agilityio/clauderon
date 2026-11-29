@@ -674,6 +674,7 @@ export async function runNotice(db: Db, runId: string, flowNodeId?: string | nul
   const [row] = await db
     .select({
       starterEmail: member.email,
+      orgSlug: sql<string>`(select slug from organization where organization.id = ${run.orgId})`,
       projectId: runProjectId,
       ticketNumber: ticket.number,
       title: sql<string>`coalesce(${ticket.title}, ${run.title}, 'Run')`,
@@ -698,6 +699,7 @@ export async function runNotice(db: Db, runId: string, flowNodeId?: string | nul
   const node = nodeId ? snapshot.nodes.find((n) => n.id === nodeId) : undefined;
   return {
     starterEmail: row.starterEmail,
+    orgSlug: row.orgSlug,
     projectId: row.projectId,
     ticketNumber: row.ticketNumber,
     ticketTitle: row.title,
