@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pageOf, parsePaging } from "../src/components/paging";
 import { nextSort, parseSort, sortRows } from "../src/components/sorting";
-import { MEMBER_SORTS, memberSortKeys, type MemberRow } from "../src/server/members";
 
 const COLUMNS = ["title", "n"] as const;
 
@@ -59,18 +58,5 @@ describe("sortRows", () => {
     const sorted = sortRows(many, { by: "n", dir: "desc" }, keys);
     expect(pageOf(sorted, parsePaging({ size: "10" })).rows.map((r) => r.n)).toEqual([29, 28, 27, 26, 25, 24, 23, 22, 21, 20]);
     expect(pageOf(sorted, { page: 3, size: 10 }).rows[0]!.n).toBe(9);
-  });
-});
-
-describe("Members sort keys", () => {
-  const member = (email: string, over: Partial<MemberRow> = {}): MemberRow => ({
-    email, name: null, pictureUrl: null, operator: false, status: "active", lastSignInAt: null, machine: null, ...over,
-  });
-  it("sorts by name or email, status and last sign-in", () => {
-    const list = [member("z@x.io", { name: "Ann" }), member("b@x.io", { status: "invited" }), member("c@x.io", { lastSignInAt: new Date(5) })];
-    expect(MEMBER_SORTS).toContain("signin");
-    expect(sortRows(list, { by: "member", dir: "asc" }, memberSortKeys).map((m) => m.email)).toEqual(["z@x.io", "b@x.io", "c@x.io"]);
-    expect(sortRows(list, { by: "status", dir: "desc" }, memberSortKeys)[0]!.status).toBe("invited");
-    expect(sortRows(list, { by: "signin", dir: "asc" }, memberSortKeys)[0]!.email).toBe("c@x.io");
   });
 });

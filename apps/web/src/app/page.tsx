@@ -13,6 +13,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ t
   const member = await requireMember();
   const { to } = await searchParams;
   const org = await orgForRequest(deps(), member, null);
-  if (!org) redirect("/access-denied");
+  // Invitations wait and no Organization yet: the Welcome page offers them.
+  if (!org) redirect("/welcome");
   redirect(`/o/${org.slug}${to && to.startsWith("/") && isOrgPage(to) ? to : "/tickets"}`);
 }

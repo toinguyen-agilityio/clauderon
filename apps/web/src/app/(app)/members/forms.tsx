@@ -1,47 +1,216 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useId, useRef, useState, useTransition } from "react";
+import type { OrgRole } from "@clauderon/core";
 import { Confirm } from "../../../components/confirm";
+import { closeOnBackdrop } from "../../../components/dialog";
 import { Icon } from "../../../components/icons";
-import { addEmail, removeMachineAction, removeMemberAction, type FormState } from "./actions";
+import { copyLinkAction, inviteAction, removeAction, revokeAction, roleAction, type InviteState } from "./actions";
 
-export function AddEmailForm() {
-  const [state, action, pending] = useActionState<FormState, FormData>(addEmail, { error: null });
+const ROLE_TEXT: Record<OrgRole, { name: string; desc: string }> = {
+  member: { name: "Member", desc: "Builds Flows and Nodes, starts and answers Runs." },
+  admin: { name: "Admin", desc: "Also invites and removes people, adds Projects, sets the GitHub token." },
+  owner: { name: "Owner", desc: "Also changes roles and can delete the organization." },
+};
+
+async function copy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The Invite dialog: an email and a Role; then the link to send, since the app sends no email. */
+export function InviteDialog({ orgName, roles }: { orgName: string; roles: OrgRole[] }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [state, action, pending] = useActionState<InviteState, FormData>(inviteAction, { result: null });
+  const [shown, setShown] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const done = state.result?.ok && shown === 0 ? state.result : null;
+
+  const open = () => {
+    setShown(0);
+    setCopied(false);
+    ref.current?.showModal();
+  };
+
   return (
-    <form action={action} className="row">
-      <input className="input members-add" type="email" name="email" placeholder="name@example.com" required aria-label="Email to add" />
-      <button className="btn primary" type="submit" disabled={pending}>
+    <>
+      <button type="button" className="btn primary" onClick={open}>
         {Icon.plus}
-        Add member
+        Invite people
       </button>
-      {state.error && (
-        <span className="err-text" role="alert">
-          {state.error}
-        </span>
-      )}
-    </form>
+      <dialog ref={ref} {...closeOnBackdrop} className="modal org-modal" aria-labelledby={titleId}>
+        <div className="modal-in">
+          <div className="modal-h">
+            <div>
+              <h2 id={titleId}>Invite people to {orgName}</h2>
+              <p className="small muted">They join after signing in with this Google account and accepting.</p>
+            </div>
+            <button type="button" className="icon-btn dark" aria-label="Close" onClick={() => ref.current?.close()}>
+              {Icon.close}
+            </button>
+          </div>
+          {done ? (
+            <>
+              <div className="modal-b">
+                <div className="org-done">
+                  <span className="org-tick" aria-hidden>
+                    {Icon.check}
+                  </span>
+                  <div>
+                    <b>Invitation created for {done.email}</b>
+                    <p className="small muted">
+                      Joins as {done.role === "member" ? "a Member" : done.role === "admin" ? "an Admin" : "an Owner"}. Clauderon doesn&apos;t send email, so send this link yourself. It only works for that
+                      account and stays valid until you revoke it.
+                    </p>
+                  </div>
+                </div>
+                <div className="org-linkbox">
+                  <input className="input mono" readOnly value={done.link} aria-label="Invitation link" onFocus={(e) => e.currentTarget.select()} />
+                  <button type="button" className="btn" onClick={async () => setCopied(await copy(done.link))}>
+                    {copied ? "Copied" : "Copy link"}
+                  </button>
+                </div>
+              </div>
+              <div className="modal-f">
+                <button type="button" className="btn" onClick={() => setShown((n) => n + 1)}>
+                  Invite someone else
+                </button>
+                <button type="button" className="btn primary" onClick={() => ref.current?.close()}>
+                  Done
+                </button>
+              </div>
+            </>
+          ) : (
+            <form
+              action={(form) => {
+                setShown(0);
+                setCopied(false);
+                action(form);
+              }}
+            >
+              <div className="modal-b">
+                <div className="field">
+                  <label htmlFor={`${titleId}-email`}>Email address</label>
+                  <input id={`${titleId}-email`} className="input" type="email" name="email" required autoComplete="off" placeholder="name@example.com" />
+                </div>
+                <fieldset className="org-roles">
+                  <legend>Role in {orgName}</legend>
+                  {roles.map((r, i) => (
+                    <label key={r} className="org-role">
+                      <input type="radio" name="role" value={r} defaultChecked={i === 0} />
+                      <span>
+                        <b>{ROLE_TEXT[r].name}</b>
+                        <span className="small muted">{ROLE_TEXT[r].desc}</span>
+                      </span>
+                    </label>
+                  ))}
+                  {roles.length === 1 && <p className="small faint">Only Owners can invite Admins and Owners.</p>}
+                </fieldset>
+                {state.result && !state.result.ok && (
+                  <p className="err-text" role="alert">
+                    {state.result.error}
+                  </p>
+                )}
+              </div>
+              <div className="modal-f">
+                <button type="button" className="btn" onClick={() => ref.current?.close()}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn primary" disabled={pending}>
+                  {pending ? "Creating…" : "Create invitation"}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </dialog>
+    </>
   );
 }
 
-export function RemoveMachine({ machineId, who }: { machineId: string; who: string }) {
+/** Copies a fresh link for an Invitation: only a hash of each link is kept, so the earlier one stops working. */
+export function CopyInviteLink({ inviteId }: { inviteId: string }) {
+  const [label, setLabel] = useState("Copy link");
+  const [pending, start] = useTransition();
   return (
-    <Confirm trigger="Remove Machine" title={`Remove ${who}'s Machine?`} confirm="Remove Machine" pendingLabel="Removing…" action={removeMachineAction} fields={{ machineId }}>
-      <p>Its Agent is disconnected and its token stops working at once. The Agent&apos;s directory stays on that computer for its owner to delete.</p>
-      <p className="small muted">Ended Runs stay in the Run history. Refused while the Machine has Active Runs.</p>
+    <button
+      type="button"
+      className="btn sm"
+      disabled={pending}
+      title="Makes a new link: the one sent before stops working."
+      onClick={() =>
+        start(async () => {
+          const result = await copyLinkAction(inviteId);
+          setLabel(result.ok ? ((await copy(result.link)) ? "Copied" : result.link) : result.error);
+          setTimeout(() => setLabel("Copy link"), 2500);
+        })
+      }
+    >
+      {Icon.copy}
+      {label}
+    </button>
+  );
+}
+
+export function RevokeInvite({ inviteId, email }: { inviteId: string; email: string }) {
+  return (
+    <Confirm trigger="Revoke" title={`Revoke the invitation for ${email}?`} confirm="Revoke" pendingLabel="Revoking…" action={revokeAction} fields={{ inviteId }}>
+      <p>Its link stops working. You can invite them again later.</p>
     </Confirm>
   );
 }
 
-export function RemoveMember({ email, who, hasMachine }: { email: string; who: string; hasMachine: boolean }) {
+export function RoleSelect({ memberId, role, who }: { memberId: string; role: OrgRole; who: string }) {
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
   return (
-    <Confirm trigger="Remove" title={`Remove ${who} from the team?`} confirm="Remove member" pendingLabel="Removing…" action={removeMemberAction} fields={{ email }}>
-      <p>
-        <span className="mono">{email}</span> can no longer sign in. Their open sessions and live connections end at once.
-      </p>
-      {hasMachine && (
-        <p className="banner fail small">Their Machine is removed too: its Agent is disconnected and its token stops working. To use it again they must pair it again.</p>
+    <span className="org-rolecell">
+      <select
+        className="select org-rolesel"
+        aria-label={`Role of ${who}`}
+        defaultValue={role}
+        disabled={pending}
+        onChange={(e) => {
+          const next = e.currentTarget.value;
+          const select = e.currentTarget;
+          start(async () => {
+            const result = await roleAction(memberId, next);
+            setError(result.error);
+            if (result.error) select.value = role;
+          });
+        }}
+      >
+        <option value="owner">Owner</option>
+        <option value="admin">Admin</option>
+        <option value="member">Member</option>
+      </select>
+      {error && (
+        <span className="err-text small" role="alert">
+          {error}
+        </span>
       )}
-      <p className="small muted">Their Runs and audit entries are kept. Refused while their Machine has Active Runs.</p>
+    </span>
+  );
+}
+
+export function RemoveFromOrg({ memberId, who, orgName, leaving }: { memberId: string; who: string; orgName: string; leaving?: boolean }) {
+  return (
+    <Confirm
+      trigger={leaving ? "Leave" : "Remove"}
+      title={leaving ? `Leave ${orgName}?` : `Remove ${who} from ${orgName}?`}
+      confirm={leaving ? "Leave" : "Remove"}
+      pendingLabel={leaving ? "Leaving…" : "Removing…"}
+      action={removeAction}
+      fields={{ memberId }}
+      linkLabel="See the Runs"
+    >
+      <p>{leaving ? `You lose access to ${orgName}'s Projects, Flows and Runs.` : `${who} loses access to ${orgName}'s Projects, Flows and Runs.`}</p>
+      <p className="small muted">Their Machine stays theirs, for their other organizations. Their Runs and audit entries are kept.</p>
     </Confirm>
   );
 }

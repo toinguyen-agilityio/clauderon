@@ -11,6 +11,8 @@ import { needsYouAction, tourFactsAction } from "./actions";
 import { TourProvider } from "../../components/tour/tour-provider";
 import { isOperator } from "@clauderon/db";
 import { MobileShell } from "../../components/mobile-shell";
+import { OrgSwitcher } from "../../components/org-switcher";
+import { viewSwitcher } from "../../server/orgs";
 import { OrgProvider } from "../../components/org-link";
 import { SideNav } from "../../components/side-nav";
 import { parseCollapsed, SIDEBAR_COOKIE } from "../../components/sidebar-state";
@@ -21,7 +23,7 @@ import { appVersion } from "../../server/version";
 /** The signed-in shell of the prototype: left rail, work area on the right. */
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const { member, org } = await requireOrg();
-  const needsYou = await needsYouCount(deps(org.id), org);
+  const [needsYou, switcher] = await Promise.all([needsYouCount(deps(org.id), org), viewSwitcher(deps(org.id), member)]);
   const collapsed = parseCollapsed((await cookies()).get(SIDEBAR_COOKIE)?.value);
 
   return (
@@ -33,6 +35,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       <NeedsYouProvider initial={needsYou} load={needsYouAction}>
       <MobileShell needsYou={needsYou} collapsed={collapsed}>
         <Brand />
+        <div className="side-org">
+          <OrgSwitcher current={org} orgs={switcher.orgs} invitations={switcher.invitations} />
+        </div>
         <SideNav needsYou={needsYou} />
         <div className="side-foot">
           <div className="me">

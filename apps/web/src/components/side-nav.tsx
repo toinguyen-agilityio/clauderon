@@ -7,7 +7,7 @@ import { useNeedsYou } from "./needs-you-live";
 import { TakeTourButton } from "./tour/take-tour-button";
 import type { Area } from "./tour/steps";
 
-type Item = { href: string; label: string; icon: React.ReactNode; area: Area; badge?: number };
+type Item = { href: string; label: string; icon: React.ReactNode; area: Area | "settings"; badge?: number };
 type Group = { title: string; items: Item[] };
 
 /** `needsYou`: open requests across all Runs, shown beside Needs you (spec M3 §3). */
@@ -31,10 +31,16 @@ export function SideNav({ needsYou: initial }: { needsYou: number }) {
         { href: "/flows", area: "flows", label: "Flows", icon: Icon.flows },
         { href: "/machines", area: "machines", label: "Machines", icon: Icon.host },
         { href: "/projects", area: "projects", label: "Project Settings", icon: Icon.projects },
-        { href: "/members", area: "members", label: "Members", icon: Icon.allowlist },
       ],
     },
-    { title: "Insight", items: [{ href: "/audit", area: "audit", label: "Audit log", icon: Icon.audit }] },
+    {
+      title: "Organization",
+      items: [
+        { href: "/members", area: "members", label: "Members", icon: Icon.allowlist },
+        { href: "/settings", area: "settings", label: "Settings", icon: Icon.settings },
+        { href: "/audit", area: "audit", label: "Audit log", icon: Icon.audit },
+      ],
+    },
   ];
 
   return (
@@ -57,7 +63,7 @@ export function SideNav({ needsYou: initial }: { needsYou: number }) {
               </Link>
             </div>
           ))}
-          {group.title === "Insight" ? <TakeTourButton /> : null}
+          {group.title === "Organization" ? <TakeTourButton /> : null}
         </div>
       ))}
     </nav>

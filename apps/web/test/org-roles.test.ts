@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { schema, sql, type Db } from "@clauderon/db";
 import { FakeClock, FakeGitHub, createTestDatabase, machineRow, memberRow, membershipRow, orgContext, projectRow, startSampleBatch, ticketRow, type TestDatabase } from "@clauderon/testing";
-import { currentOrg } from "../src/server/access";
+import { orgForRequest } from "../src/server/access";
+import { inviteSomeone, viewInviteLink, viewMembersPage, viewSwitcher } from "../src/server/orgs";
 import type { AppDeps, OrgContext } from "../src/server/deps";
 import { saveGitHubToken } from "../src/server/github-access";
 import { enableRepository } from "../src/server/projects";
@@ -60,19 +61,46 @@ describe("Roles in an Organization", () => {
   });
 });
 
-describe("currentOrg", () => {
-  it("is the Member's first Organization, with their Role", async () => {
+describe("which Organization a request works in", () => {
+  it("is the one its address names, only for a Member of it; the same answer for an unknown address", async () => {
     const ann = await memberRow(db, "ann@example.com");
     const acme = await orgContext(db);
+    await orgContext(db, "owner", "theirs");
     await membershipRow(db, ann.id, "admin", acme.id);
-    expect(await currentOrg(deps, ann)).toEqual({ ...acme, role: "admin" });
+    expect(await orgForRequest(deps, ann, "acme")).toEqual({ ...acme, role: "admin" });
+    expect(await orgForRequest(deps, ann, "theirs")).toBeNull();
+    expect(await orgForRequest(deps, ann, "nope")).toBeNull();
   });
 
-  it("puts someone with no Organization yet (a session from before the migration) in the oldest one; an Operator as its Owner", async () => {
+  it("without an address: the last one worked in; an Operator with none joins the oldest as Owner; anyone else gets their own", async () => {
     const acme = await orgContext(db);
     const op = await memberRow(db, "op@example.com");
-    const ann = await memberRow(db, "ann@example.com");
-    expect(await currentOrg(deps, op)).toEqual({ ...acme, role: "owner" });
-    expect(await currentOrg(deps, ann)).toEqual({ ...acme, role: "member" });
+    const ann = await memberRow(db, "ann@example.com", "Ann");
+    expect(await orgForRequest(deps, op, null)).toEqual({ ...acme, role: "owner" });
+    expect(await orgForRequest(deps, ann, null)).toMatchObject({ name: "Ann's org", slug: "ann", role: "owner" });
+  });
+});
+
+describe("the Members page and Invitations", () => {
+  it("an Admin invites only Members and gets a link only that account can use", async () => {
+    const owner = await memberRow(db, "olive@example.com");
+    const lan = await memberRow(db, "lan@example.com");
+    const acme = await orgContext(db);
+    await membershipRow(db, owner.id, "owner", acme.id);
+    await membershipRow(db, lan.id, "admin", acme.id);
+    const asLan = as(acme, "admin");
+    const view = await viewMembersPage(deps, asLan, lan);
+    expect(view.inviteRoles).toEqual(["member"]);
+    expect(view.canChangeRoles).toBe(false);
+    expect(view.members.find((m) => m.id === owner.id)!.canRemove).toBe(false);
+    expect(await inviteSomeone(deps, asLan, lan, "https://app.test", "thao@example.com", "admin")).toMatchObject({ ok: false });
+    const made = await inviteSomeone(deps, asLan, lan, "https://app.test", "thao@example.com", "member");
+    if (!made.ok) throw new Error(made.error);
+    const token = made.link.split("/invite/")[1]!;
+    const eve = await memberRow(db, "eve@example.com");
+    expect(await viewInviteLink(deps, eve, token)).toEqual({ status: "other-account", email: "thao@example.com" });
+    const thao = await memberRow(db, "thao@example.com");
+    expect(await viewInviteLink(deps, thao, token)).toMatchObject({ status: "ok", invitation: { org: { slug: "acme" } } });
+    expect((await viewSwitcher(deps, thao)).invitations).toHaveLength(1);
   });
 });

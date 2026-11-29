@@ -25,12 +25,10 @@ import {
   orgContext,
   type TestDatabase,
 } from "@clauderon/testing";
-import { addToAllowlist } from "../src/server/access";
 import type { AppDeps, OrgContext } from "../src/server/deps";
 import { cloneMyFlow, deleteMyFlow, editorData, saveMyFlow } from "../src/server/flows";
 import { createMyNode, deleteMyNode, updateMyNode } from "../src/server/library";
 import { approveMyPairing, removeMachine, setMyMachineSettings } from "../src/server/machines";
-import { removeMember } from "../src/server/members";
 import { cancelRunAs, needsYouCount, respondAs, retryAs, viewAudit, viewNeedsYou, viewRun } from "../src/server/runs";
 import { startRuns } from "../src/server/start";
 
@@ -489,14 +487,6 @@ describe("Audit (T3-12, RUN-15, spec M3 §7)", () => {
     for (const action of ["node.create", "node.update", "node.delete"]) {
       expect(await lastEntry(action)).toMatchObject({ actorEmail: "bo@example.com", subjectType: "node", subjectId: row!.id });
     }
-  });
-
-  it("allowlist.add and allowlist.remove", async () => {
-    const op = await memberRow(db, "op@example.com");
-    await addToAllowlist(deps, op, "dee@example.com");
-    await removeMember(deps, op, "dee@example.com");
-    expect(await lastEntry("allowlist.add")).toMatchObject({ actorEmail: "op@example.com", subjectId: "dee@example.com" });
-    expect(await lastEntry("allowlist.remove")).toMatchObject({ actorEmail: "op@example.com", subjectId: "dee@example.com" });
   });
 
   it("the audit page lists newest first and filters by Member and action; a Run shows its own history", async () => {

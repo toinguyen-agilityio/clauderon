@@ -1,156 +1,127 @@
+import type { OrgRole } from "@clauderon/core";
 import Link from "../../../components/org-link";
 import { Avatar } from "../../../components/brand";
-import { ago, formatTime } from "../../../components/format";
+import { ago } from "../../../components/format";
 import { Icon } from "../../../components/icons";
-import { tagColor } from "../../../components/state-pill";
-import { SortButton, SortHeader } from "../../../components/sort-header";
-import { parseSort, sortRows } from "../../../components/sorting";
-import { MEMBER_SORTS, memberSortKeys, viewMembers, type MemberRow } from "../../../server/members";
-import { deps, requireMember } from "../../../server/runtime";
+import { viewMembersPage } from "../../../server/orgs";
+import { requireOrg } from "../../../server/runtime";
 import { MachineStatusChip } from "../machines/machine-parts";
-import { AddEmailForm, RemoveMachine, RemoveMember } from "./forms";
+import { CopyInviteLink, InviteDialog, RemoveFromOrg, RevokeInvite, RoleSelect } from "./forms";
 
 export const dynamic = "force-dynamic";
 
-const STATUS: Record<MemberRow["status"], [tone: string, label: string, hint: string]> = {
-  active: ["ok", "Active", "Has signed in"],
-  invited: ["wait", "Invited", "Allowed, has not signed in yet"],
-  removed: ["fail", "Removed", "No longer allowed; their Machine is still listed"],
-};
+const ROLE_NAME: Record<OrgRole, string> = { owner: "Owner", admin: "Admin", member: "Member" };
+const GROUPS: { role: OrgRole; title: string }[] = [
+  { role: "owner", title: "Owners" },
+  { role: "admin", title: "Admins" },
+  { role: "member", title: "Members" },
+];
 
-function MachineCell({ machine }: { machine: MemberRow["machine"] }) {
-  if (!machine) return <span className="faint small">No Machine yet</span>;
-  const missing = machine.paired ? [!machine.claudeLoggedIn && "Claude Code", !machine.ghLoggedIn && "gh"].filter(Boolean) : [];
-  return (
-    <>
-      <Link href={`/machines/${machine.id}`} className="members-machine-link">
-        <MachineStatusChip connected={machine.connected} paired={machine.paired} />
-      </Link>
-      {missing.length > 0 && <span className="mem-missing small">{missing.join(" and ")} not logged in</span>}
-    </>
-  );
-}
-
-export default async function MembersPage({ searchParams }: { searchParams: Promise<{ sort?: string; dir?: string }> }) {
-  const viewer = await requireMember();
-  const sort = parseSort(await searchParams, MEMBER_SORTS);
-  const { rows, canManage, viewerEmail } = await viewMembers(deps(), viewer);
+/** The Members page (ADR 0013): the Organization's people by Role, and the Invitations not yet answered. */
+export default async function MembersPage() {
+  const { member, org, deps } = await requireOrg();
+  const view = await viewMembersPage(deps, org, member);
   const now = new Date();
-  const team = sortRows(rows.filter((r) => r.status !== "removed"), sort, memberSortKeys);
-  const removed = sortRows(rows.filter((r) => r.status === "removed"), sort, memberSortKeys);
-  const online = team.filter((r) => r.machine?.connected).length;
-  const cols = canManage ? 5 : 4;
-
-  const row = (m: MemberRow) => {
-    const [tone, label, hint] = STATUS[m.status];
-    const who = m.name ?? m.email;
-    const you = m.email === viewerEmail;
-    return (
-      <tr key={m.email} className={`tk-row tone-${tone} mem-row${m.status === "removed" ? " members-removed" : ""}`} style={{ "--c": tagColor(m.email) } as React.CSSProperties}>
-        <td className="tk-stub mem-stub">
-          <Avatar name={m.name} email={m.email} picture={m.pictureUrl} />
-        </td>
-        <td>
-          <div className="members-id">
-            <span className="members-name">
-              {m.name ?? <span className="faint">No name yet</span>}
-              {you && <span className="mem-you">you</span>}
-              {m.operator && (
-                <span className="tag mem-owner" title="Set in the app's configuration; manages members and Projects">
-                  Owner
-                </span>
-              )}
-            </span>
-            <span className="mono faint">{m.email}</span>
-          </div>
-        </td>
-        <td className="nowrap">
-          <span className={`pill ${tone}`} title={hint}>
-            {label}
-          </span>
-          <div className="mem-sub">
-            {m.lastSignInAt ? <span title={formatTime(m.lastSignInAt)}>Signed in {ago(m.lastSignInAt, now)}</span> : "Never signed in"}
-          </div>
-        </td>
-        <td>
-          <div className="members-machine">
-            <MachineCell machine={m.machine} />
-            {m.machine && m.machine.activeRuns > 0 && (
-              <Link className="members-runs" href={`/runs?machine=${m.machine.id}`} title={`Open ${who}'s Runs`}>
-                {Icon.runs}
-                {m.machine.activeRuns} active {m.machine.activeRuns === 1 ? "Run" : "Runs"}
-              </Link>
-            )}
-          </div>
-        </td>
-        {canManage && (
-          <td className="actions">
-            <div className="row members-actions">
-              {m.status === "removed" && m.machine ? (
-                <RemoveMachine machineId={m.machine.id} who={who} />
-              ) : (
-                !m.operator && <RemoveMember email={m.email} who={who} hasMachine={m.machine !== null} />
-              )}
-            </div>
-          </td>
-        )}
-      </tr>
-    );
-  };
+  const count = view.members.length;
 
   return (
     <>
       <div className="page-head">
         <div>
           <h1>Members</h1>
-          <p className="sub">Everyone who can sign in with Google, and the Machine their Runs run on. {canManage ? "" : "Owners add and remove members."}</p>
+          <p className="sub">
+            {count === 1 ? "One person works" : `${count} people work`} in {org.name}. Owners decide roles; Admins and Owners invite and remove people.
+          </p>
         </div>
+        {view.canInvite && <InviteDialog orgName={org.name} roles={view.inviteRoles} />}
       </div>
 
-      <section className="tk-board" aria-label="Members">
-        <div className="tk-toolbar members-head">
-          <h2 className="mem-count">
-            Team <span className="n">{team.length}</span>
-            <span className="mem-online">
-              <i aria-hidden />
-              {online} online
-            </span>
-          </h2>
-          {canManage && (
-            <div className="tk-tools">
-              <AddEmailForm />
+      {view.invitations.length > 0 && (
+        <section className="org-invites" aria-labelledby="inv-h">
+          <div className="org-invites-head">
+            <h2 id="inv-h">
+              {view.invitations.length === 1 ? "1 person hasn't" : `${view.invitations.length} people haven't`} joined yet
+            </h2>
+            <p className="small">Clauderon doesn&apos;t email invitations. Copy the link and send it yourself; it only works for that Google account.</p>
+          </div>
+          {view.invitations.map((i) => (
+            <div className="org-invite-row" key={i.id}>
+              <div className="grow">
+                <div className="mono">{i.email}</div>
+                <div className="small muted">
+                  {ROLE_NAME[i.role]}, invited by {i.invitedByEmail === member.email ? "you" : (i.invitedByName ?? i.invitedByEmail)} {ago(i.createdAt, now)}
+                </div>
+              </div>
+              <CopyInviteLink inviteId={i.id} />
+              <RevokeInvite inviteId={i.id} email={i.email} />
             </div>
-          )}
-        </div>
+          ))}
+        </section>
+      )}
+
+      <section className="card" aria-label="Members">
         <div className="tbl-wrap">
-          <table className="tbl tk-table members">
+          <table className="tbl org-members">
             <thead>
               <tr>
-                <th className="tk-stub">
-                  <span className="sr-only">Photo</span>
+                <th scope="col">Person</th>
+                <th scope="col">Machine</th>
+                <th scope="col">Active Runs in {org.name}</th>
+                <th scope="col">Role</th>
+                <th scope="col">
+                  <span className="sr-only">Actions</span>
                 </th>
-                <SortHeader column="member" label="Member" />
-                <th aria-label="Status, and last sign-in">
-                  <div className="row" style={{ gap: 10, flexWrap: "nowrap" }}>
-                    <SortButton column="status" label="Status" />
-                    <SortButton column="signin" label="Last sign-in" first="desc" />
-                  </div>
-                </th>
-                <SortHeader column="machine" label="Machine" />
-                {canManage && <th aria-label="Actions" />}
               </tr>
             </thead>
-            <tbody>{team.map(row)}</tbody>
-            {removed.length > 0 && (
-              <tbody>
-                <tr className="mem-group">
-                  <th colSpan={cols} scope="colgroup">
-                    No longer on the team <span className="faint">Their Machine is still listed until it is removed.</span>
-                  </th>
-                </tr>
-                {removed.map(row)}
-              </tbody>
-            )}
+            {GROUPS.map(({ role, title }) => {
+              const rows = view.members.filter((m) => m.role === role);
+              if (rows.length === 0) return null;
+              return (
+                <tbody key={role}>
+                  <tr className="org-group">
+                    <th colSpan={5} scope="colgroup">
+                      {title} <span>{rows.length}</span>
+                    </th>
+                  </tr>
+                  {rows.map((m) => {
+                    const who = m.name ?? m.email;
+                    return (
+                      <tr key={m.id}>
+                        <td>
+                          <div className="org-who">
+                            <Avatar name={m.name} email={m.email} picture={m.pictureUrl} />
+                            <div>
+                              <div className="org-name">
+                                {m.name ?? <span className="faint">No name yet</span>}
+                                {m.you && <span className="mem-you">you</span>}
+                              </div>
+                              <div className="small faint">{m.email}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td>{m.machine ? <MachineStatusChip connected={m.machine.connected} paired={m.machine.paired} /> : <span className="small faint">Not paired yet</span>}</td>
+                        <td>
+                          {m.activeRuns > 0 ? (
+                            <>
+                              <Link href="/runs">
+                                {Icon.runs} {m.activeRuns} running
+                              </Link>
+                              {(m.canRemove || m.you) && <span className="org-held">Can&apos;t {m.you ? "leave" : "be removed"} until these finish</span>}
+                            </>
+                          ) : (
+                            <span className="faint">None</span>
+                          )}
+                        </td>
+                        <td>{view.canChangeRoles ? <RoleSelect memberId={m.id} role={m.role} who={who} /> : <span className="tag">{ROLE_NAME[m.role]}</span>}</td>
+                        <td className="actions">
+                          {m.you ? <RemoveFromOrg memberId={m.id} who={who} orgName={org.name} leaving /> : m.canRemove ? <RemoveFromOrg memberId={m.id} who={who} orgName={org.name} /> : null}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              );
+            })}
           </table>
         </div>
       </section>
