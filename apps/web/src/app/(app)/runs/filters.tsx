@@ -1,12 +1,13 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useOrgRouter } from "../../../components/org-link";
 
 type Option = { value: string; label: string };
 
 /** A filter select that applies on change, keeping the other filters (TRK-7). */
 export function FilterSelect({ name, label, options }: { name: string; label: string; options: Option[] }) {
-  const router = useRouter();
+  const router = useOrgRouter();
   const path = usePathname();
   const params = useSearchParams();
   return (

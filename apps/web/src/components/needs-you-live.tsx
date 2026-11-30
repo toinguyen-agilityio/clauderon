@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useOrgRouter } from "./org-link";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useShellSocket } from "./shell-socket";
 
@@ -60,7 +60,7 @@ export function useNeedsYou(fallback: number): number {
  * are keyed by request, so a form being filled in keeps its state.
  */
 export function NeedsYouRefresh() {
-  const router = useRouter();
+  const router = useOrgRouter();
   const changes = useContext(LiveNeeds)?.changes ?? 0;
   useEffect(() => {
     if (changes > 0) router.refresh();

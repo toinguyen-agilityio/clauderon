@@ -16,6 +16,8 @@ function fake(type: NodeOutput["type"], name: string, context: { branch: string 
   switch (type) {
     case "issue":
       return { number: 0, title: "Simulated issue", body: "", labels: [], url: "https://example.invalid/simulated" };
+    case "spec":
+      return `Simulated spec for ${name}`;
     case "plan":
       return `Simulated plan for ${name}`;
     case "branch":
@@ -24,6 +26,12 @@ function fake(type: NodeOutput["type"], name: string, context: { branch: string 
       return { exitCode: 0, tail: "simulated: all tests passed" };
     case "pull-request":
       return { number: 0, url: "https://example.invalid/simulated/pull/0" };
+    case "review":
+      return `Simulated review from ${name}: no findings`;
+    case "decision":
+      return `Simulated decision from ${name}: pass`;
+    case "text":
+      return `Simulated text from ${name}`;
     case "summary":
       return `Simulated summary for ${name}`;
     case "screenshot":

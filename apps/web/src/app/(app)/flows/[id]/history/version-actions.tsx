@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "../../../../../components/org-link";
 import { useState, useTransition } from "react";
 import { cloneVersionAction, restoreVersionAction } from "./actions";
 

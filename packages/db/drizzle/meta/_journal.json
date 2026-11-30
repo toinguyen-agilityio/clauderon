@@ -141,6 +141,48 @@
       "when": 1795687846946,
       "tag": "0019_node_model_turn_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795923433147,
+      "tag": "0020_organizations_add",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795923447302,
+      "tag": "0021_organizations_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795923461482,
+      "tag": "0022_organizations_constraints",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795923707200,
+      "tag": "0023_flow_version_org",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795926878788,
+      "tag": "0024_organizations_contract",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795939288407,
+      "tag": "0025_allowlist_to_invitations",
+      "breakpoints": true
     }
   ]
 }

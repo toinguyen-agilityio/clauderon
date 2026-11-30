@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./org-link";
 import { useActionState, useEffect, useId, useRef } from "react";
 import { closeOnBackdrop } from "./dialog";
 import { Icon } from "./icons";

@@ -46,8 +46,8 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
           <div className="signin-copy">
             <h1>Sign in</h1>
             <p>
-              Use your Google account. Only emails on the team&apos;s allowlist can sign in, and your email is recorded on every Run you
-              start and every approval you give.
+              Use your Google account. You join the organizations that invite you, or start one of your own. Your email is recorded on
+              every Run you start and every approval you give.
             </p>
           </div>
           <form

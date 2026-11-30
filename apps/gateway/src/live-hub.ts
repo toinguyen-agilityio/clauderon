@@ -1,4 +1,4 @@
-import { logChunksOf, type Db } from "@clauderon/db";
+import { logChunksOf, memberSeesAttempt, memberSeesRun, type Db } from "@clauderon/db";
 import { browserRequest, parseBrowserMessage, type BrowserEvent, type LinkSocket } from "@clauderon/protocol";
 
 type LogLine = Extract<BrowserEvent, { type: "log" }>;
@@ -16,14 +16,18 @@ export class LiveHub {
 
   constructor(private readonly db: Db) {}
 
-  /** Handles one message from an authenticated browser socket. */
-  async handle(socket: LinkSocket, text: string): Promise<void> {
+  /**
+   * Handles one message from an authenticated browser socket. A Run and its logs stream only to
+   * a Member of the Run's Organization (ADR 0013); `viewer` is null only in tests of the fan-out.
+   */
+  async handle(socket: LinkSocket, text: string, viewer: { id: string } | null): Promise<void> {
     const request = parseBrowserMessage(browserRequest, text);
     if (!request) return;
     switch (request.type) {
       case "subscribe.log": {
-        add(this.logs, request.attemptId, socket);
         if (!/^[0-9a-f-]{36}$/i.test(request.attemptId)) return;
+        if (viewer && !(await memberSeesAttempt(this.db, viewer.id, request.attemptId))) return;
+        add(this.logs, request.attemptId, socket);
         for (const chunk of await logChunksOf(this.db, request.attemptId, request.afterSeq ?? -1)) {
           send(socket, { type: "log", attemptId: request.attemptId, seq: chunk.seq, stream: chunk.stream, text: chunk.text });
         }
@@ -33,6 +37,7 @@ export class LiveHub {
         this.logs.get(request.attemptId)?.delete(socket);
         return;
       case "subscribe.run":
+        if (viewer && !(await memberSeesRun(this.db, viewer.id, request.runId))) return;
         add(this.runs, request.runId, socket);
         return;
       case "subscribe.needs":

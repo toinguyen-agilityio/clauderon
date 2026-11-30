@@ -98,7 +98,7 @@ export function buildGrillAnswerPrompt(questions: readonly GrillQuestion[], answ
 
 /** How text Outputs should read: people see them on the Run page, rendered as Markdown. */
 export const WRITING = [
-  "Write each text Output (a plan, a summary, a review) as GitHub Markdown that a person can scan:",
+  "Write each text Output (a spec, a plan, a review, a decision, a summary) as GitHub Markdown that a person can scan:",
   "- one numbered item or short heading per point; details go in bullets indented under their point",
   "- start a detail with a bold label, such as **File:**, **Problem:** or **Fix:**",
   "- put file paths (with :line), commands and code names in backticks",

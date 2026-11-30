@@ -23,6 +23,7 @@ describe("simulatedOutputs (RUN-13)", () => {
     expect(byType["plan"]).toEqual(expect.any(String));
     expect(byType["issue"]).toEqual(expect.objectContaining({ number: expect.any(Number) }));
     expect(byType["screenshot"]).toEqual(expect.any(String));
+    for (const type of ["spec", "review", "decision", "text"]) expect(byType[type]).toEqual(expect.any(String));
   });
 
   it("includes an enabled optional Output only half the time", () => {

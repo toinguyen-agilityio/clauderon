@@ -80,6 +80,7 @@ describe("Starting a Flow from the Flows list and the editor", () => {
     expect(flowStart("branch", 0)).toBe("dialog");
     expect(flowStart("pull-request", 0)).toBe("dialog");
     expect(flowStart("plan", 0)).toBe("dialog");
+    expect(flowStart("text", 0)).toBe("dialog");
     expect(flowStart("issue", 0)).toBe("tickets");
   });
 
@@ -89,5 +90,6 @@ describe("Starting a Flow from the Flows list and the editor", () => {
     expect(flowStart(null, 0)).toBeNull();
     expect(flowStart(undefined, 0)).toBeNull();
     expect(flowStart("test-result", 0)).toBeNull();
+    expect(flowStart("review", 0)).toBeNull();
   });
 });

@@ -1,0 +1,104 @@
+/* Organizations (ADR 0013), design "Nameplate": each Organization is a nameplate, a stamped
+   two-letter mark on a rail colour picked from its address. Primary actions are Industrial Blue
+   (--primary). Loaded after globals.css. */
+.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.btn.primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+.icon-btn.dark { color: var(--fg3); }
+.icon-btn.dark:hover { background: var(--hover); color: var(--fg); }
+
+.org-mark { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 4px; color: #fff; font-family: var(--font-mono); font-weight: 600; font-size: 13px; letter-spacing: 0.02em; }
+.org-mark.sm { width: 26px; height: 26px; font-size: 11px; }
+.org-mark.lg { width: 48px; height: 48px; font-size: 16px; }
+.org-pn { display: block; font-weight: 600; font-size: 14px; line-height: 1.25; color: var(--fg); }
+.org-pr { display: block; font-size: 12px; color: var(--fg3); }
+.org-slug { display: block; font-family: var(--font-mono); font-size: 12px; color: var(--fg3); }
+
+.side-org { position: relative; }
+.org-plate { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px; border: 0; border-radius: 6px; background: #eef2f4; color: #1b2730; text-align: left; font: inherit; cursor: pointer; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.08); }
+.org-plate:hover { background: #fff; }
+.org-plate .org-pn { color: #1b2730; }
+.org-plate .org-pr { color: #4f5d68; }
+.org-plate.static { cursor: default; flex: 1; }
+.org-plate-text { flex: 1; min-width: 0; }
+.org-plate-text .org-pn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.org-chev { flex: none; color: #4f5d68; }
+.org-plate .badge { flex: none; }
+@media (min-width: 861px) {
+  .side.collapsed .side-org { align-self: stretch; }
+  .side.collapsed .org-plate { justify-content: center; padding: 6px; min-height: 44px; }
+  .side.collapsed .org-plate-text, .side.collapsed .org-chev, .side.collapsed .org-plate .badge { display: none; }
+}
+
+.org-scrim { position: fixed; inset: 0; z-index: 70; background: var(--scrim); }
+.org-panel { position: fixed; top: 0; bottom: 0; left: 0; z-index: 71; width: min(360px, 100vw); display: flex; flex-direction: column; background: var(--panel-solid); color: var(--fg); box-shadow: 16px 0 40px rgba(27, 39, 48, 0.2); overflow-y: auto; }
+@media (prefers-reduced-motion: no-preference) { .org-panel { animation: org-slide 180ms var(--ease); } }
+@keyframes org-slide { from { transform: translateX(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
+.org-panel-h { display: flex; align-items: center; justify-content: space-between; padding: 18px 16px 10px 20px; }
+.org-panel-h h2 { font-size: 16px; }
+.org-list { display: flex; flex-direction: column; gap: 2px; padding: 4px 12px 12px; }
+.org-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px; border-radius: 6px; color: var(--fg); }
+.org-row:hover { background: var(--hover); text-decoration: none; }
+.org-row.cur { background: var(--accent-weak); }
+.org-cur { display: grid; place-items: center; color: var(--accent-text); }
+.org-cur svg { width: 16px; height: 16px; }
+.org-panel-inv { display: flex; flex-direction: column; gap: 10px; padding: 4px 20px 16px; }
+.org-panel-inv h3 { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.org-cnt { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--wait-bg); color: var(--wait); font-size: 12px; font-weight: 600; display: inline-grid; place-items: center; }
+.org-panel-f { margin-top: auto; display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 20px 18px; border-top: 1px solid var(--line); text-align: center; }
+.org-panel-f .btn { justify-content: center; }
+
+.org-inv { display: flex; flex-direction: column; gap: 12px; padding: 12px; border-radius: 8px; background: var(--wait-bg); border: 1px solid color-mix(in srgb, var(--wait) 25%, transparent); }
+.org-inv-top { display: flex; align-items: center; gap: 12px; }
+.org-inv.welcome { position: relative; padding: 18px 20px 18px 28px; background: var(--panel); border-color: var(--line); overflow: hidden; }
+.org-inv.welcome::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px; background: var(--rail); }
+.org-inv.welcome .org-pn { font-size: 17px; }
+
+.org-modal { width: min(560px, calc(100vw - 32px)); }
+.org-modal .modal-b { gap: 18px; }
+.org-roles { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.org-roles legend { font-weight: 600; font-size: 12.5px; padding: 0; margin-bottom: 6px; }
+.org-role { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.org-role:hover { border-color: var(--line-strong); }
+.org-role:has(input:checked) { border-color: var(--primary); background: var(--accent-weak); box-shadow: inset 0 0 0 1px var(--primary); }
+.org-role input { margin-top: 3px; accent-color: var(--primary); }
+.org-role > span { display: flex; flex-direction: column; gap: 2px; }
+.org-done { display: flex; gap: 12px; align-items: flex-start; }
+.org-tick { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--ok-bg); color: var(--ok); }
+.org-tick svg { width: 16px; height: 16px; }
+.org-linkbox { display: flex; gap: 8px; }
+.org-linkbox .input { flex: 1; min-width: 0; background: var(--sunk); }
+.org-preview { display: flex; padding: 14px; border-radius: 10px; background: var(--side-bg); }
+.org-affix { display: flex; height: 34px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); overflow: hidden; background: var(--panel); }
+.org-affix span { display: flex; align-items: center; padding: 0 10px; background: var(--sunk); color: var(--fg3); font-family: var(--font-mono); font-size: 12.5px; border-right: 1px solid var(--line-strong); }
+.org-affix input { flex: 1; min-width: 0; border: 0; padding: 0 10px; background: transparent; font-family: var(--font-mono); font-size: 12.5px; }
+.org-affix:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
+.org-affix input:focus { outline: none; }
+
+.org-held { flex-basis: 100%; font-size: 12px; color: var(--wait); }
+.org-rolecell { display: inline-flex; flex-direction: column; gap: 4px; }
+.org-rolesel { height: 30px; width: auto; }
+
+.org-settings { display: flex; flex-direction: column; max-width: 960px; }
+.org-sec { display: flex; flex-wrap: wrap; gap: 20px 48px; padding: 28px 0; border-top: 1px solid var(--line); }
+.org-settings .page-head + .org-sec { border-top: 0; }
+.org-sec-l { flex: 1 1 240px; max-width: 280px; }
+.org-sec-l p { margin-top: 6px; color: var(--fg2); font-size: 13px; }
+.org-sec-c { flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.org-form { display: flex; flex-direction: column; gap: 16px; }
+.org-act { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; justify-content: space-between; }
+.org-act p { margin: 0; max-width: 56ch; color: var(--fg2); }
+.org-act .err-text { flex-basis: 100%; }
+.org-danger { color: var(--fail); }
+.org-hold { margin: 0; padding: 12px 14px; border-radius: 8px; background: var(--wait-bg); color: var(--wait); font-size: 13px; }
+.org-what { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; border-radius: 10px; background: var(--sunk); }
+.org-what ul { margin: 6px 0 0; padding-left: 18px; color: var(--fg2); font-size: 13.5px; }
+
+.welcome { min-height: 100%; display: flex; flex-direction: column; background: var(--bg); }
+.welcome-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 14px 28px; background: var(--side-bg); color: var(--side-fg2); }
+.welcome-top .brand-name { color: var(--side-fg); }
+.welcome-top .brand-sub { color: var(--side-fg3); }
+.welcome-col { width: min(560px, 100%); margin: 0 auto; padding: 64px 24px; display: flex; flex-direction: column; gap: 24px; }
+.welcome-col h1 { font-size: 30px; letter-spacing: -0.02em; color: var(--heading); }
+.welcome-lede { margin-top: 10px; font-size: 15px; color: var(--fg2); max-width: 46ch; }
+.welcome-list { display: flex; flex-direction: column; gap: 12px; }
+.welcome-fall { padding-top: 18px; border-top: 1px solid var(--line); color: var(--fg2); }

@@ -1,8 +1,8 @@
-import Link from "next/link";
+import Link from "../../../../../../components/org-link";
 import { notFound } from "next/navigation";
 import { ago, formatTime } from "../../../../../../components/format";
 import { compareSnapshots, viewFlowVersion, type ChangeStatus, type LinkChange, type NodeChange } from "../../../../../../server/flows";
-import { deps, requireMember } from "../../../../../../server/runtime";
+import { deps, requireOrg } from "../../../../../../server/runtime";
 import { VersionActions } from "../version-actions";
 
 export const dynamic = "force-dynamic";
@@ -101,10 +101,10 @@ function LinkRow({ change }: { change: LinkChange }) {
 
 /** One change of a Flow: what it changed, the Flow's Nodes and connections against the version before, and Restore or Clone (issue #181). */
 export default async function FlowVersionPage({ params }: { params: Promise<{ id: string; versionId: string }> }) {
-  await requireMember();
+  const { org } = await requireOrg();
   const { id, versionId } = await params;
   const uuid = /^[0-9a-f-]{36}$/i;
-  const view = uuid.test(id) && uuid.test(versionId) ? await viewFlowVersion(deps(), id, versionId) : null;
+  const view = uuid.test(id) && uuid.test(versionId) ? await viewFlowVersion(deps(org.id), org, id, versionId) : null;
   if (!view) notFound();
   const lockedReason = view.lock ? `Locked by Run ${view.lock.runId.slice(0, 6)} (${view.lock.state.replaceAll("_", " ")}).` : null;
   const { entry } = view;

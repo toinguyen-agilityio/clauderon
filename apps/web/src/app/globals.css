@@ -25,7 +25,7 @@
   --fail: #b3261e; --fail-bg: rgba(179, 38, 30, 0.09);
   --intr: #a14f00; --intr-bg: rgba(255, 153, 50, 0.16);
   --mute: #36454f; --mute-bg: rgba(54, 69, 79, 0.07);
-  --t-issue: #5a6670; --t-plan: #5b4bb7; --t-branch: #00558c; --t-test: #7a5200; --t-pr: #006b00; --t-summary: #003366; --t-shot: #a3307a; --t-context: #2f6b5a;
+  --t-issue: #5a6670; --t-plan: #5b4bb7; --t-branch: #00558c; --t-test: #7a5200; --t-pr: #006b00; --t-summary: #003366; --t-shot: #a3307a; --t-context: #2f6b5a; --t-spec: #6b4a2e; --t-review: #b3261e; --t-decision: #8a6d00; --t-text: #4a5560;
   --code-bg: #f3f5f7;
   --term-bg: #1e2a33; --term-fg: #e0e0e0;
   --shadow: 0 2px 12px rgba(0, 0, 0, 0.06); --shadow-lift: 0 2px 5px rgba(0, 0, 0, 0.05), 0 8px 20px rgba(0, 0, 0, 0.08);
@@ -55,7 +55,7 @@
   --fail: #ff8a80; --fail-bg: rgba(179, 38, 30, 0.22);
   --intr: #ffb066; --intr-bg: rgba(255, 153, 50, 0.16);
   --mute: #c3ccd4; --mute-bg: rgba(224, 224, 224, 0.07);
-  --t-issue: #a5b3bf; --t-plan: #a99cf0; --t-branch: #4dd0ff; --t-test: #ffc04d; --t-pr: #5fd35f; --t-summary: #8fb4ee; --t-shot: #f08bd0; --t-context: #7fd1b5;
+  --t-issue: #a5b3bf; --t-plan: #a99cf0; --t-branch: #4dd0ff; --t-test: #ffc04d; --t-pr: #5fd35f; --t-summary: #8fb4ee; --t-shot: #f08bd0; --t-context: #7fd1b5; --t-spec: #d9b38c; --t-review: #ff8a80; --t-decision: #f0d060; --t-text: #b8c2cc;
   --code-bg: rgba(0, 0, 0, 0.22);
   --term-bg: #071019;
   --shadow: 0 2px 12px rgba(0, 0, 0, 0.3); --shadow-lift: 0 2px 5px rgba(0, 0, 0, 0.3), 0 8px 20px rgba(0, 0, 0, 0.4);
@@ -1391,6 +1391,23 @@ a.proj-count:hover span { color: var(--fg); }
 @keyframes tk-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--tone) 50%, transparent); } 50% { box-shadow: 0 0 0 4px transparent; } }
 @media (prefers-reduced-motion: reduce) { .tk-tabs a.running > i { animation: none; } }
 .tk-tabs .n { min-width: 22px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-grid; place-items: center; background: var(--sunk); font-size: 11.5px; font-weight: 600; color: var(--fg2); font-variant-numeric: tabular-nums; }
+/* The Tickets filter menu: a button with what is shown, opening a list of label checkboxes.
+   The menu is fixed to the viewport (placed from the button), so the board's overflow never cuts it. */
+.tk-filter { position: relative; }
+.tk-filter-btn { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+.tk-filter-btn::after { content: ""; flex: none; width: 5px; height: 5px; margin: 0 2px 3px 4px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: 0.7; }
+.tk-filter-btn[aria-busy="true"] { opacity: 0.7; }
+.tk-filter-k { color: var(--fg3); font-weight: 500; }
+.tk-filter-pop { position: fixed; z-index: 30; width: 260px; padding: 6px; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--panel-solid); box-shadow: var(--shadow-lift); }
+.tk-filter-h { display: flex; align-items: center; justify-content: space-between; margin: 6px 8px 4px; font-size: 11.5px; font-weight: 600; color: var(--fg3); text-transform: uppercase; letter-spacing: 0.04em; }
+.tk-filter-clear { border: 0; background: none; padding: 0; color: var(--accent-text); font: inherit; text-transform: none; letter-spacing: 0; cursor: pointer; }
+.tk-filter-labels { max-height: 260px; overflow: auto; }
+.tk-filter-opt { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--r-sm); font-size: 13px; color: var(--fg); cursor: pointer; }
+.tk-filter-opt:hover { background: var(--hover); }
+.tk-filter-opt > i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.tk-filter-opt .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-filter-opt .n { font-size: 12px; color: var(--fg3); font-variant-numeric: tabular-nums; }
+.tk-filter-none { margin: 4px 8px 8px; color: var(--fg3); }
 .tk-tools .seg .n { font-size: 12px; font-weight: 500; color: var(--fg3); font-variant-numeric: tabular-nums; }
 .tk-tools { display: flex; align-items: center; gap: 8px; padding: 8px 0; min-width: 0; }
 .tk-tools .seg a { height: 32px; }
@@ -1940,7 +1957,6 @@ dialog.modal.danger .modal-b { padding: 8px 24px 22px 74px; }
 .sort-btn:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
 .sort-arrow { font-size: 9px; opacity: 0.5; }
 .sort-btn.on .sort-arrow { opacity: 1; }
-.sort-bar { display: flex; align-items: center; gap: 14px; padding: 6px 16px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--fg3); }
 .tk-right .sort-btn { justify-content: flex-end; }
 
 /* Guided tour (driver.js popover, help icons, resume prompt) */

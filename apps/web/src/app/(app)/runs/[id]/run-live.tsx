@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useOrgRouter } from "../../../../components/org-link";
 import { useEffect, useRef, useState } from "react";
 import { isEntryKind, type FlowSnapshot } from "@clauderon/core";
 import { duration, formatTime, tokens } from "../../../../components/format";
@@ -60,7 +60,7 @@ export function RunLive({
   /** What a retried Node would be told, before the note. */
   retryContext: string | null;
 }) {
-  const router = useRouter();
+  const router = useOrgRouter();
   const socket = useShellSocket();
   const currentId = currentNodeId(timeline);
   const current = timeline.find((n) => n.id === currentId);

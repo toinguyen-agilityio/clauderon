@@ -141,6 +141,14 @@ export const Icon = {
       <path d="M12 9.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z" />
     </svg>
   ),
+  settings: (
+    <svg viewBox="0 0 16 16" {...stroke}>
+      <path d="M2.5 4.5h6.5M12 4.5h1.5M2.5 8h2M7.5 8h6M2.5 11.5h7.5M13 11.5h.5" />
+      <circle cx="10.5" cy="4.5" r="1.5" />
+      <circle cx="6" cy="8" r="1.5" />
+      <circle cx="11.5" cy="11.5" r="1.5" />
+    </svg>
+  ),
   copy: (
     <svg viewBox="0 0 16 16" {...stroke}>
       <rect x="5" y="5" width="8.5" height="8.5" rx="1.25" />

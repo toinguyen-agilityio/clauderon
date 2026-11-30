@@ -1,8 +1,7 @@
 "use client";
 
-import type { InputType } from "@clauderon/core";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { isTextInputType, type InputType } from "@clauderon/core";
+import Link, { useOrgRouter, useOrgSlug } from "../../../components/org-link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { closeOnBackdrop } from "../../../components/dialog";
 import { Icon } from "../../../components/icons";
@@ -14,7 +13,7 @@ import { TextInputFields, hasTextInput, linkList, type TextInputState } from "./
 type Loaded = NonNullable<Awaited<ReturnType<typeof loadFlowStartAction>>>;
 type Choice = { value: string; label: string };
 
-const INPUT_LABEL: Record<InputType, string> = { issue: "Ticket", branch: "Branch", "pull-request": "Pull request", plan: "Plan", summary: "Summary" };
+const INPUT_LABEL: Record<InputType, string> = { issue: "Ticket", branch: "Branch", "pull-request": "Pull request", plan: "Plan", summary: "Summary", text: "Text" };
 
 /**
  * Starts a Flow whose Input is not a Ticket: a form for that Input's type. `className`
@@ -60,7 +59,8 @@ export function StartFlow({
 
 function StartFlowDialog({ flowId, name, onClose }: { flowId: string; name: string; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const router = useRouter();
+  const router = useOrgRouter();
+  const orgSlug = useOrgSlug();
   const [data, setData] = useState<Loaded | null>(null);
   const [projectId, setProjectId] = useState("");
   const [choices, setChoices] = useState<Choice[] | null>(null);
@@ -85,7 +85,7 @@ function StartFlowDialog({ flowId, name, onClose }: { flowId: string; name: stri
   const type = data?.flow.inputType;
   const picks = type === "branch" || type === "pull-request";
   const many = type === "pull-request";
-  const textual = type === "plan" || type === "summary";
+  const textual = isTextInputType(type);
 
   useEffect(() => {
     if (!picks || !type || !projectId) return;
@@ -133,7 +133,7 @@ function StartFlowDialog({ flowId, name, onClose }: { flowId: string; name: stri
     for (const link of linkList(text.links)) form.append("link", link);
     for (const file of text.files) form.append("file", file);
     try {
-      const res = await fetch(`/api/flows/${encodeURIComponent(flowId)}/start`, { method: "POST", body: form });
+      const res = await fetch(`/api/flows/${encodeURIComponent(flowId)}/start?org=${encodeURIComponent(orgSlug ?? "")}`, { method: "POST", body: form });
       return (await res.json()) as StartResult;
     } catch {
       return { ok: false, error: "Could not reach the app. Try again." };

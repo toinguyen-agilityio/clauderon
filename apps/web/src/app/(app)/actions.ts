@@ -2,16 +2,16 @@
 
 import { needsYouCount } from "../../server/runs";
 import { tourFacts, type TourFacts } from "../../server/tour";
-import { deps, requireMember } from "../../server/runtime";
+import { deps, requireOrg } from "../../server/runtime";
 
 /** The Needs you badge, refreshed by the shell without reloading the page. */
 export async function needsYouAction(): Promise<number> {
-  await requireMember();
-  return needsYouCount(deps());
+  const { org } = await requireOrg();
+  return needsYouCount(deps(org.id), org);
 }
 
 /** The Member's setup, for the guided tour's prerequisite checks. */
 export async function tourFactsAction(): Promise<TourFacts> {
-  const member = await requireMember();
-  return tourFacts(deps(), member);
+  const { member, org } = await requireOrg();
+  return tourFacts(deps(org.id), org, member);
 }

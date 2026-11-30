@@ -1,6 +1,6 @@
 import { viewFlows } from "../../../../server/flows";
 import { viewLibrary } from "../../../../server/library";
-import { deps, requireMember } from "../../../../server/runtime";
+import { deps, requireOrg } from "../../../../server/runtime";
 import { FlowsTabs } from "../flows-tabs";
 import { LibraryList } from "./library-list";
 import type { LibraryNodeView } from "./library-view";
@@ -8,8 +8,8 @@ import type { LibraryNodeView } from "./library-view";
 export const dynamic = "force-dynamic";
 
 export default async function LibraryPage() {
-  await requireMember();
-  const [rows, { samples, flows }] = await Promise.all([viewLibrary(deps()), viewFlows(deps())]);
+  const { org } = await requireOrg();
+  const [rows, { samples, flows }] = await Promise.all([viewLibrary(deps(org.id), org), viewFlows(deps(org.id), org)]);
   // Only what the list needs, in a shape that can cross to the client (no Dates or lock objects).
   const nodes: LibraryNodeView[] = rows.map((n) => ({
     id: n.id,

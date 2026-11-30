@@ -11,7 +11,7 @@ import {
   type DraftLibraryNode,
   type TimerHandle,
 } from "@clauderon/core";
-import { getMachineOfMember, listLibraryRows, type Db, type Member } from "@clauderon/db";
+import { getMachineOfMember, listLibraryRows, membershipsOf, type Db, type Member } from "@clauderon/db";
 import { browserRequest, parseBrowserMessage, type BrowserEvent, type LinkSocket, type Payload } from "@clauderon/protocol";
 import type { MachineLinks } from "./machine-link";
 
@@ -38,6 +38,8 @@ type Draft = {
   id: string;
   socket: LinkSocket;
   machineId: string;
+  /** Whose library the draft may use (ADR 0013). */
+  memberId: string;
   description: string;
   /** The last Flow file sent to the browser, and the note being applied. */
   flow: string | null;
@@ -99,7 +101,7 @@ export class FlowDrafts {
       return this.fail(draft, payload.error ?? `Claude Code exited ${payload.exitCode}`);
     }
 
-    const read = readFlowDraft(payload.finalText, await this.library());
+    const read = readFlowDraft(payload.finalText, await this.library(draft.memberId));
     if (read.ok) {
       draft.flow = JSON.stringify(read.file, null, 2);
       draft.note = null;
@@ -119,9 +121,9 @@ export class FlowDrafts {
     }
     const machineId = await this.machineFor(socket, member, draftId);
     if (!machineId) return;
-    const draft: Draft = { id: draftId, socket, machineId, description, flow: null, note: null, sessionId: null, repaired: false, job: null };
+    const draft: Draft = { id: draftId, socket, machineId, memberId: member.id, description, flow: null, note: null, sessionId: null, repaired: false, job: null };
     this.drafts.set(draftId, draft);
-    this.send(draft, "start", flowDraftPrompt({ description, library: await this.library() }));
+    this.send(draft, "start", flowDraftPrompt({ description, library: await this.library(member.id) }));
   }
 
   private async revise(socket: LinkSocket, member: Member, request: { draftId: string; description: string; flow: string; note: string }): Promise<void> {
@@ -132,7 +134,7 @@ export class FlowDrafts {
     if (!machineId) return;
     if (!draft || draft.machineId !== machineId) {
       // A Gateway restart, or the draft started elsewhere: no session to resume.
-      draft = { id: request.draftId, socket, machineId, description: request.description, flow: null, note: null, sessionId: null, repaired: false, job: null };
+      draft = { id: request.draftId, socket, machineId, memberId: member.id, description: request.description, flow: null, note: null, sessionId: null, repaired: false, job: null };
       this.drafts.set(draft.id, draft);
     }
     draft.flow = request.flow;
@@ -160,7 +162,7 @@ export class FlowDrafts {
   }
 
   private async freshPrompt(draft: Draft): Promise<string> {
-    return flowDraftPrompt({ description: draft.description, library: await this.library(), previous: draft.flow ?? undefined, note: draft.note ?? undefined });
+    return flowDraftPrompt({ description: draft.description, library: await this.library(draft.memberId), previous: draft.flow ?? undefined, note: draft.note ?? undefined });
   }
 
   private send(draft: Draft, purpose: Purpose, prompt: string, resumeSessionId?: string): void {
@@ -198,8 +200,11 @@ export class FlowDrafts {
     sendEvent(draft.socket, event);
   }
 
-  private async library(): Promise<DraftLibraryNode[]> {
-    const rows = await listLibraryRows(this.opts.db);
+  /** The library of the Member's first Organization (until browser sockets name their Organization, plan B). */
+  private async library(memberId: string): Promise<DraftLibraryNode[]> {
+    const [first] = await membershipsOf(this.opts.db, memberId);
+    if (!first) return [];
+    const rows = await listLibraryRows(this.opts.db, first.org.id);
     return rows.map((r) => ({ name: r.name, kind: r.kind, instructions: r.instructions, command: r.command, inputs: r.inputs, outputs: r.outputs }));
   }
 }

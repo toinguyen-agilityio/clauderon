@@ -9,21 +9,21 @@ export type AuditEntry = typeof auditEntry.$inferSelect;
 export type AuditFilters = { actorEmail?: string; action?: string };
 export const AUDIT_PAGE_SIZE = 50;
 
-/** Entries newest first, filtered by Member and action; with the values the filters offer. */
-export async function listAudit(db: Db, filters: AuditFilters, page = 1) {
-  const conditions: SQL[] = [];
+/** The Organization's entries newest first, filtered by Member and action; with the values the filters offer. */
+export async function listAudit(db: Db, orgId: string, filters: AuditFilters, page = 1) {
+  const conditions: SQL[] = [eq(auditEntry.orgId, orgId)];
   if (filters.actorEmail) conditions.push(eq(auditEntry.actorEmail, filters.actorEmail));
   if (filters.action) conditions.push(eq(auditEntry.action, filters.action));
   const rows = await db
     .select()
     .from(auditEntry)
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .where(and(...conditions))
     .orderBy(desc(auditEntry.at), desc(auditEntry.createdAt), desc(auditEntry.id))
     .limit(AUDIT_PAGE_SIZE + 1)
     .offset((Math.max(1, page) - 1) * AUDIT_PAGE_SIZE);
   const [actors, actions] = await Promise.all([
-    db.selectDistinct({ v: auditEntry.actorEmail }).from(auditEntry).orderBy(auditEntry.actorEmail),
-    db.selectDistinct({ v: auditEntry.action }).from(auditEntry).orderBy(auditEntry.action),
+    db.selectDistinct({ v: auditEntry.actorEmail }).from(auditEntry).where(eq(auditEntry.orgId, orgId)).orderBy(auditEntry.actorEmail),
+    db.selectDistinct({ v: auditEntry.action }).from(auditEntry).where(eq(auditEntry.orgId, orgId)).orderBy(auditEntry.action),
   ]);
   return {
     rows: rows.slice(0, AUDIT_PAGE_SIZE),
@@ -34,10 +34,10 @@ export async function listAudit(db: Db, filters: AuditFilters, page = 1) {
 }
 
 /** One subject's entries, newest first: a Run's history on its page (spec M3 §7). */
-export async function auditOfSubject(db: Db, subjectType: string, subjectId: string): Promise<AuditEntry[]> {
+export async function auditOfSubject(db: Db, orgId: string, subjectType: string, subjectId: string): Promise<AuditEntry[]> {
   return db
     .select()
     .from(auditEntry)
-    .where(and(eq(auditEntry.subjectType, subjectType), eq(auditEntry.subjectId, subjectId)))
+    .where(and(eq(auditEntry.orgId, orgId), eq(auditEntry.subjectType, subjectType), eq(auditEntry.subjectId, subjectId)))
     .orderBy(desc(auditEntry.at), desc(auditEntry.createdAt));
 }

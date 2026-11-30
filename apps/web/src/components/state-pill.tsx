@@ -49,13 +49,17 @@ export function TicketStatusPill({ status }: { status: string }) {
 
 const OUTPUT_COLOR: Record<string, string> = {
   issue: "--t-issue",
+  spec: "--t-spec",
   plan: "--t-plan",
   branch: "--t-branch",
   "test-result": "--t-test",
   "pull-request": "--t-pr",
+  review: "--t-review",
+  decision: "--t-decision",
   summary: "--t-summary",
   screenshot: "--t-shot",
   context: "--t-context",
+  text: "--t-text",
 };
 
 /** The CSS colour of an Output Type, for ports and edges on the Flow canvas. */

@@ -66,12 +66,16 @@ export const KIND_HELP: Record<NodeKind, string> = {
 
 export const TYPE_HELP: Record<OutputType, string> = {
   issue: "A GitHub issue: number, title and body.",
+  spec: "What to build: requirements and acceptance criteria, as Markdown.",
   plan: "A short step-by-step plan.",
   branch: "A branch committed in the Run's worktree.",
   "test-result": "The exit code and the last lines of a test run.",
   "pull-request": "A GitHub pull request.",
+  review: "Review findings, one per item with its file, severity and fix, as Markdown.",
+  decision: "A verdict, such as pass or fail, approve or rework, with the reason.",
   summary: "Free text, such as a summary or a link.",
   screenshot: "Screenshots of the pages a change touches.",
+  text: "Any other text, such as notes, a prompt or a changelog.",
   context: "Short notes for the next Agent: the files that matter, decisions made, what was ruled out. Saves it exploring the repository again.",
 };
 

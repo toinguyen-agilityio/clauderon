@@ -1,14 +1,18 @@
 import type { Clock } from "@clauderon/core";
 import {
-  addAllowlistEntry,
+  ensureLandingOrg,
   isOperator,
+  landingOrg,
   loadSession,
+  membershipBySlug,
+  setLastOrg,
   signIn,
-  type AddResult,
   type Db,
   type Member,
+  type OrgMembership,
   type Publish,
 } from "@clauderon/db";
+import type { OrgContext } from "./deps";
 
 // The app's access rules as plain functions over the database, so tests drive
 // them directly (spec "test seam") and pages, actions and routes stay thin.
@@ -43,8 +47,20 @@ export async function memberFromCookies(deps: Pick<AccessDeps, "db" | "operators
   return null;
 }
 
-/** Adding an email is the Operator's (MEM-4); removing one is `removeMember`, which also removes the Machine. */
-export async function addToAllowlist(deps: AccessDeps, actor: Member, email: string): Promise<AddResult | "not-found"> {
-  if (!isOperator(actor.email, deps.operators)) return "not-found";
-  return addAllowlistEntry(deps.db, actor.email, email, deps.operators);
+const context = (m: OrgMembership): OrgContext => ({ id: m.org.id, slug: m.org.slug, name: m.org.name, role: m.role });
+
+/**
+ * The Organization a request works in (ADR 0013): the one its address names, which the Member
+ * must be in (else null), or without one the Organization they worked in last. Someone in none
+ * gets one of their own, unless Invitations wait for them (null: the Welcome page offers them).
+ */
+export async function orgForRequest(deps: Pick<AccessDeps, "db" | "operators">, member: Pick<Member, "id" | "email" | "name">, slug: string | null): Promise<OrgContext | null> {
+  if (slug) {
+    const found = await membershipBySlug(deps.db, member.id, slug);
+    if (!found) return null;
+    await setLastOrg(deps.db, member.id, found.org.id);
+    return context(found);
+  }
+  const landing = (await landingOrg(deps.db, member.id)) ?? ((await ensureLandingOrg(deps.db, member, isOperator(member.email, deps.operators))) && (await landingOrg(deps.db, member.id)));
+  return landing ? context(landing) : null;
 }

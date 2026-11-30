@@ -1,13 +1,16 @@
-import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { diffFlow, libraryChanges, maskSnapshot, type FlowChange, type FlowVersionKind, type NodeDefinition, type VersionSnapshot } from "@clauderon/core";
 import type { Db } from "./client";
-import { flowLocks, type FlowLock } from "./flows";
+import { flowLocks, flowVisibleTo, nodeVisibleTo, type FlowLock } from "./flows";
 import { flow, flowEdge, flowNode, flowVersion, node, type FlowVersionDetail } from "./schema";
 
 // Flow history (issue #181): a full, masked snapshot per change, kept forever, with a
 // summary worked out when it is stored. Written in the transaction of the change itself.
 
 export type FlowVersionRow = typeof flowVersion.$inferSelect;
+
+/** Versions an Organization can read: its own Flows' and the samples' (ADR 0013). */
+const versionVisibleTo = (orgId: string) => or(eq(flowVersion.orgId, orgId), isNull(flowVersion.orgId));
 
 /** The Flow as it is now, in the shape a version stores (not yet masked). Null when the Flow is gone. */
 export async function buildVersionSnapshot(db: Db, flowId: string): Promise<VersionSnapshot | null> {
@@ -46,6 +49,7 @@ export type RecordVersion = { flowId: string; kind: FlowVersionKind; actorEmail:
 export async function recordFlowVersion(db: Db, input: RecordVersion): Promise<{ id: string; seq: number } | null> {
   const current = await buildVersionSnapshot(db, input.flowId);
   if (!current) return null;
+  const [owner] = await db.select({ orgId: flow.orgId }).from(flow).where(eq(flow.id, input.flowId));
   const snapshot = maskSnapshot(current);
   const [previous] = await db.select().from(flowVersion).where(eq(flowVersion.flowId, input.flowId)).orderBy(desc(flowVersion.seq)).limit(1);
 
@@ -71,7 +75,7 @@ export async function recordFlowVersion(db: Db, input: RecordVersion): Promise<{
   const seq = (previous?.seq ?? 0) + 1;
   const [row] = await db
     .insert(flowVersion)
-    .values({ flowId: input.flowId, seq, kind: input.kind, actorEmail: input.actorEmail, at: input.now, flowName: snapshot.name, snapshot, summary, detail: input.detail ?? {} })
+    .values({ flowId: input.flowId, orgId: owner?.orgId ?? null, seq, kind: input.kind, actorEmail: input.actorEmail, at: input.now, flowName: snapshot.name, snapshot, summary, detail: input.detail ?? {} })
     .returning({ id: flowVersion.id });
   return { id: row!.id, seq };
 }
@@ -79,11 +83,12 @@ export async function recordFlowVersion(db: Db, input: RecordVersion): Promise<{
 export type FlowHistoryEntry = Omit<FlowVersionRow, "snapshot"> & { actorName: string | null };
 
 /** A Flow's versions, newest first; works for a deleted Flow too. */
-export async function listFlowHistory(db: Db, flowId: string): Promise<FlowHistoryEntry[]> {
+export async function listFlowHistory(db: Db, orgId: string, flowId: string): Promise<FlowHistoryEntry[]> {
   return db
     .select({
       id: flowVersion.id,
       flowId: flowVersion.flowId,
+      orgId: flowVersion.orgId,
       seq: flowVersion.seq,
       kind: flowVersion.kind,
       actorEmail: flowVersion.actorEmail,
@@ -94,13 +99,13 @@ export async function listFlowHistory(db: Db, flowId: string): Promise<FlowHisto
       actorName: sql<string | null>`(select member.name from member where member.email = ${flowVersion.actorEmail})`,
     })
     .from(flowVersion)
-    .where(eq(flowVersion.flowId, flowId))
+    .where(and(eq(flowVersion.flowId, flowId), versionVisibleTo(orgId)))
     .orderBy(desc(flowVersion.seq));
 }
 
 /** One version and the one before it, for the before and after view. Snapshots are masked again here. */
-export async function getFlowVersion(db: Db, flowId: string, versionId: string): Promise<{ version: FlowVersionRow; previous: FlowVersionRow | null } | null> {
-  const [version] = await db.select().from(flowVersion).where(and(eq(flowVersion.id, versionId), eq(flowVersion.flowId, flowId)));
+export async function getFlowVersion(db: Db, orgId: string, flowId: string, versionId: string): Promise<{ version: FlowVersionRow; previous: FlowVersionRow | null } | null> {
+  const [version] = await db.select().from(flowVersion).where(and(eq(flowVersion.id, versionId), eq(flowVersion.flowId, flowId), versionVisibleTo(orgId)));
   if (!version) return null;
   const [previous] = await db.select().from(flowVersion).where(and(eq(flowVersion.flowId, flowId), eq(flowVersion.seq, version.seq - 1)));
   return {
@@ -126,13 +131,16 @@ export function copyOfName(name: string, existing: readonly string[]): string {
 }
 
 /**
- * The library Node each placement of a snapshot stands for: the one that still exists, or a new one made
- * from the stored definition (a name that is taken becomes "Copy of …", as in an import).
+ * The library Node each placement of a snapshot stands for: the one that still exists and the Organization
+ * can use, or a new one of the Organization made from the stored definition (a name that is taken becomes
+ * "Copy of …", as in an import).
  */
-async function resolveLibraryNodes(tx: Db, snapshot: VersionSnapshot, actorEmail: string, now: Date): Promise<Map<string, string>> {
+async function resolveLibraryNodes(tx: Db, orgId: string, snapshot: VersionSnapshot, actorEmail: string, now: Date): Promise<Map<string, string>> {
   const wanted = [...new Set(snapshot.nodes.map((n) => n.nodeId))];
-  const existing = new Set(wanted.length === 0 ? [] : (await tx.select({ id: node.id }).from(node).where(inArray(node.id, wanted))).map((r) => r.id));
-  const names = (await tx.select({ name: node.name }).from(node)).map((r) => r.name);
+  const existing = new Set(
+    wanted.length === 0 ? [] : (await tx.select({ id: node.id }).from(node).where(and(inArray(node.id, wanted), nodeVisibleTo(orgId)))).map((r) => r.id),
+  );
+  const names = (await tx.select({ name: node.name }).from(node).where(nodeVisibleTo(orgId))).map((r) => r.name);
   const ids = new Map<string, string>();
   for (const p of snapshot.nodes) {
     if (existing.has(p.nodeId)) {
@@ -145,7 +153,7 @@ async function resolveLibraryNodes(tx: Db, snapshot: VersionSnapshot, actorEmail
     names.push(name);
     const [made] = await tx
       .insert(node)
-      .values({ ...p.definition, name, isSample: false, updatedByEmail: actorEmail, updatedAt: now })
+      .values({ ...p.definition, name, orgId, isSample: false, updatedByEmail: actorEmail, updatedAt: now })
       .returning({ id: node.id });
     ids.set(p.nodeId, made!.id);
   }
@@ -193,9 +201,9 @@ export type RestoreFlowResult =
  * A library Node that no longer exists is made again from the stored definition; one that still exists
  * keeps its current definition. Recorded as a `restore` version.
  */
-export async function restoreFlowVersion(db: Db, flowId: string, versionId: string, actorEmail: string, now: Date): Promise<RestoreFlowResult> {
+export async function restoreFlowVersion(db: Db, orgId: string, flowId: string, versionId: string, actorEmail: string, now: Date): Promise<RestoreFlowResult> {
   return db.transaction(async (tx) => {
-    const [row] = await tx.select().from(flow).where(eq(flow.id, flowId)).for("update");
+    const [row] = await tx.select().from(flow).where(and(eq(flow.id, flowId), eq(flow.orgId, orgId))).for("update");
     if (!row) return { ok: false, reason: "not-found" } as const;
     const [version] = await tx.select().from(flowVersion).where(and(eq(flowVersion.id, versionId), eq(flowVersion.flowId, flowId)));
     if (!version) return { ok: false, reason: "not-found" } as const;
@@ -208,7 +216,7 @@ export async function restoreFlowVersion(db: Db, flowId: string, versionId: stri
       const taken = await tx.select({ id: flowNode.id }).from(flowNode).where(and(inArray(flowNode.id, ids), ne(flowNode.flowId, flowId)));
       if (taken.length > 0) return { ok: false, reason: "bad-ids" } as const;
     }
-    const libraryIds = await resolveLibraryNodes(tx, snapshot, actorEmail, now);
+    const libraryIds = await resolveLibraryNodes(tx, orgId, snapshot, actorEmail, now);
     await tx.delete(flowNode).where(eq(flowNode.flowId, flowId)); // edges go with them
     await insertGraph(tx, flowId, snapshot, libraryIds, false);
     await tx.update(flow).set({ name: snapshot.name, updatedByEmail: actorEmail, updatedAt: now }).where(eq(flow.id, flowId));
@@ -219,16 +227,16 @@ export async function restoreFlowVersion(db: Db, flowId: string, versionId: stri
 
 export type CloneVersionResult = { ok: true; id: string; name: string; versionId: string } | { ok: false; reason: "not-found" };
 
-/** Creates a new Flow from a version, typically of a deleted Flow (issue #181). Recorded as a `clone`. */
-export async function cloneFlowVersion(db: Db, flowId: string, versionId: string, actorEmail: string, now: Date): Promise<CloneVersionResult> {
+/** Creates a new Flow of the Organization from a version, typically of a deleted Flow (issue #181). Recorded as a `clone`. */
+export async function cloneFlowVersion(db: Db, orgId: string, flowId: string, versionId: string, actorEmail: string, now: Date): Promise<CloneVersionResult> {
   return db.transaction(async (tx) => {
-    const [version] = await tx.select().from(flowVersion).where(and(eq(flowVersion.id, versionId), eq(flowVersion.flowId, flowId)));
+    const [version] = await tx.select().from(flowVersion).where(and(eq(flowVersion.id, versionId), eq(flowVersion.flowId, flowId), versionVisibleTo(orgId)));
     if (!version) return { ok: false, reason: "not-found" } as const;
     const snapshot = version.snapshot;
-    const names = (await tx.select({ name: flow.name }).from(flow)).map((r) => r.name);
+    const names = (await tx.select({ name: flow.name }).from(flow).where(flowVisibleTo(orgId))).map((r) => r.name);
     const name = names.some((x) => x.toLowerCase() === snapshot.name.toLowerCase()) ? copyOfName(snapshot.name, names) : snapshot.name;
-    const [created] = await tx.insert(flow).values({ name, isSample: false, updatedByEmail: actorEmail, updatedAt: now }).returning();
-    const libraryIds = await resolveLibraryNodes(tx, snapshot, actorEmail, now);
+    const [created] = await tx.insert(flow).values({ orgId, name, isSample: false, updatedByEmail: actorEmail, updatedAt: now }).returning();
+    const libraryIds = await resolveLibraryNodes(tx, orgId, snapshot, actorEmail, now);
     await insertGraph(tx, created!.id, snapshot, libraryIds, true);
     const recorded = await recordFlowVersion(tx, { flowId: created!.id, kind: "clone", actorEmail, now, detail: { clonedFrom: flowId, restoredFromVersionId: versionId } });
     return { ok: true, id: created!.id, name, versionId: recorded!.id } as const;

@@ -1,5 +1,21 @@
-/** `context` (#218): short notes one Agent Node hands the next, so it does not explore the repository again. */
-export const OUTPUT_TYPES = ["issue", "plan", "branch", "test-result", "pull-request", "summary", "screenshot", "context"] as const;
+/**
+ * `context` (#218): short notes one Agent Node hands the next, so it does not explore the repository again.
+ * `spec`, `review`, `decision` and `text` are Markdown text from Claude, like `plan` and `summary`.
+ */
+export const OUTPUT_TYPES = [
+  "issue",
+  "spec",
+  "plan",
+  "branch",
+  "test-result",
+  "pull-request",
+  "review",
+  "decision",
+  "summary",
+  "screenshot",
+  "context",
+  "text",
+] as const;
 export type OutputType = (typeof OUTPUT_TYPES)[number];
 
 // `ticket` is the entry kind of Flows and Run snapshots from before Input Nodes.
@@ -7,8 +23,14 @@ export const NODE_KINDS = ["ticket", "input", "agent", "command", "approve", "gr
 export type NodeKind = (typeof NODE_KINDS)[number];
 
 /** The Output Types a Member can supply when starting a Run; the others only come from a Node. */
-export const INPUT_TYPES = ["issue", "branch", "pull-request", "plan", "summary"] as const satisfies readonly OutputType[];
+export const INPUT_TYPES = ["issue", "branch", "pull-request", "plan", "summary", "text"] as const satisfies readonly OutputType[];
 export type InputType = (typeof INPUT_TYPES)[number];
+
+/** The Input Types a Member writes as text, with links and files (ADR 0011). */
+export const TEXT_INPUT_TYPES = ["plan", "summary", "text"] as const satisfies readonly InputType[];
+export type TextInputType = (typeof TEXT_INPUT_TYPES)[number];
+export const isTextInputType = (type: string | null | undefined): type is TextInputType =>
+  (TEXT_INPUT_TYPES as readonly string[]).includes(type ?? "");
 
 /** Whether a Node of this kind is a Flow's entry. */
 export const isEntryKind = (kind: NodeKind): boolean => kind === "input" || kind === "ticket";

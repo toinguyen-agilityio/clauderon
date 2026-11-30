@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "../../../components/org-link";
 import { Suspense } from "react";
 import { Avatar } from "../../../components/brand";
 import { ago, duration } from "../../../components/format";
@@ -9,7 +9,7 @@ import { parseSort } from "../../../components/sorting";
 import { RUN_SORTS, type RunSort } from "@clauderon/db";
 import { outputColor, runStateLook, StatePill, tagColor } from "../../../components/state-pill";
 import { parseRunFilters, viewRuns } from "../../../server/runs";
-import { deps, requireMember } from "../../../server/runtime";
+import { deps, requireOrg } from "../../../server/runtime";
 import { FilterSelect } from "./filters";
 
 export const dynamic = "force-dynamic";
@@ -28,11 +28,11 @@ const STATE_OPTIONS = [
 ].map(([value, label]) => ({ value: value!, label: label! }));
 
 export default async function RunsPage({ searchParams }: { searchParams: Promise<Search> }) {
-  await requireMember();
+  const { org } = await requireOrg();
   const search = await searchParams;
   const paging = parsePaging(search);
   const filters = parseRunFilters(search);
-  const { rows, total, page, counts, flows, machines } = await viewRuns(deps(), filters, paging.page, paging.size, parseSort(search, RUN_SORTS) as RunSort | undefined);
+  const { rows, total, page, counts, flows, machines } = await viewRuns(deps(org.id), org, filters, paging.page, paging.size, parseSort(search, RUN_SORTS) as RunSort | undefined);
   const now = new Date();
   const href = (change: Search) => {
     const query = new URLSearchParams(Object.entries({ ...search, ...change }).filter(([, v]) => v) as [string, string][]);
@@ -165,7 +165,7 @@ export default async function RunsPage({ searchParams }: { searchParams: Promise
 }
 
 // A Run without a Ticket started from its Flow's Input; shown in the Input Type's colour, as on the Flow canvas.
-const INPUT: Record<string, string> = { "pull-request": "Pull request", branch: "Branch", plan: "Plan", summary: "Summary" };
+const INPUT: Record<string, string> = { "pull-request": "Pull request", branch: "Branch", plan: "Plan", summary: "Summary", text: "Text" };
 
 function StartedFrom({ ticketNumber, inputType, inputNumber }: { ticketNumber: number | null; inputType: string | null; inputNumber: number | null }) {
   if (ticketNumber !== null) return <span className="tk-num">#{ticketNumber}</span>;

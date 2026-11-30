@@ -16,6 +16,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 // Spec M0 §3. No secret is stored in the clear (NFR-1): session tokens are
@@ -49,7 +50,61 @@ export const member = pgTable("member", {
   name: text("name"),
   pictureUrl: text("picture_url"),
   lastSignInAt: ts("last_sign_in_at"),
+  /** The Organization `/` opens: the one the Member worked in last (ADR 0013). */
+  lastOrgId: uuid("last_org_id").references((): AnyPgColumn => organization.id, { onDelete: "set null" }),
 });
+
+export const orgRole = pgEnum("org_role", ["owner", "admin", "member"]);
+
+/**
+ * The tenant (ADR 0013): every Project, Ticket, Flow, Node, Batch, Run, the
+ * GitHub token and audit entry belongs to one. Sample Flows and Nodes belong
+ * to none; Machines stay their Member's, shared by all their Organizations.
+ */
+export const organization = pgTable("organization", {
+  id: id(),
+  createdAt: createdAt(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+});
+
+/** A Member's place in an Organization, with their Role. */
+export const membership = pgTable(
+  "membership",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => member.id, { onDelete: "cascade" }),
+    role: orgRole("role").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.memberId] }), index("membership_member_idx").on(t.memberId)],
+);
+
+/** An invitation to join an Organization by email; only the token's SHA-256 is kept. */
+export const orgInvite = pgTable(
+  "org_invite",
+  {
+    id: id(),
+    createdAt: createdAt(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: orgRole("role").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    invitedByEmail: text("invited_by_email").notNull(),
+  },
+  (t) => [uniqueIndex("org_invite_org_email_idx").on(t.orgId, t.email)],
+);
+
+/** `org_id` where a row may belong to no Organization: samples, app-level audit entries. */
+const orgId = () => uuid("org_id").references(() => organization.id);
+/** `org_id` of rows that always belong to one Organization. */
+const ownOrgId = () => uuid("org_id").notNull().references(() => organization.id);
 
 /** Links a Google account to a Member for Auth.js; holds no tokens. */
 export const memberAccount = pgTable(
@@ -92,6 +147,8 @@ export const auditEntry = pgTable(
   {
     id: id(),
     createdAt: createdAt(),
+    /** Null for app-level entries (Machines, Pairing, the allowlist). */
+    orgId: orgId(),
     actorEmail: text("actor_email").notNull(),
     action: text("action").notNull(),
     subjectType: text("subject_type").notNull(),
@@ -172,28 +229,28 @@ export const pairing = pgTable("pairing", {
 });
 
 /**
- * The app's one read-only GitHub token (PRJ-2, ADR 0010), set by an Operator on
- * the Projects page. One row at most; the token is AES-256-GCM encrypted with a
- * key derived from `SESSION_SECRET`, and only its last four characters are shown.
+ * An Organization's read-only GitHub token (PRJ-2, ADR 0010, ADR 0013), set by
+ * an Owner or Admin on the Projects page. One row per Organization at most; the
+ * token is AES-256-GCM encrypted with a key derived from `SESSION_SECRET`, and
+ * only its last four characters are shown.
  */
-export const githubAccess = pgTable(
-  "github_access",
-  {
-    singleton: boolean("singleton").primaryKey().default(true),
-    tokenSealed: text("token_sealed").notNull(),
-    tokenLast4: text("token_last4").notNull(),
-    login: text("login").notNull(),
-    setByEmail: text("set_by_email").notNull(),
-    setAt: ts("set_at").notNull().defaultNow(),
-  },
-  (t) => [check("github_access_singleton", sql`${t.singleton}`)],
-);
+export const githubAccess = pgTable("github_access", {
+  orgId: uuid("org_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  tokenSealed: text("token_sealed").notNull(),
+  tokenLast4: text("token_last4").notNull(),
+  login: text("login").notNull(),
+  setByEmail: text("set_by_email").notNull(),
+  setAt: ts("set_at").notNull().defaultNow(),
+});
 
 export const project = pgTable(
   "project",
   {
     id: id(),
     createdAt: createdAt(),
+    orgId: ownOrgId(),
     owner: text("owner").notNull(),
     repo: text("repo").notNull(),
     baseBranch: text("base_branch").notNull(),
@@ -203,7 +260,8 @@ export const project = pgTable(
     syncSummary: jsonb("sync_summary").$type<{ added: number; updated: number; closed: number }>(),
     syncError: text("sync_error"),
   },
-  (t) => [uniqueIndex("project_owner_repo_idx").on(t.owner, t.repo)],
+  // The same repository may be a Project in several Organizations (ADR 0013).
+  (t) => [uniqueIndex("project_org_owner_repo_idx").on(t.orgId, t.owner, t.repo), index("project_org_idx").on(t.orgId)],
 );
 
 export const ticket = pgTable(
@@ -248,9 +306,11 @@ export const node = pgTable("node", {
   model: text("model"),
   maxTurns: integer("max_turns"),
   isSample: boolean("is_sample").notNull().default(false),
+  /** Null exactly for a sample Node, which every Organization can use but none can change. */
+  orgId: orgId(),
   updatedByEmail: text("updated_by_email").notNull(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
-});
+}, (t) => [index("node_org_idx").on(t.orgId), check("node_sample_has_no_org", sql`${t.isSample} = (${t.orgId} is null)`)]);
 
 export const flow = pgTable("flow", {
   id: id(),
@@ -258,10 +318,12 @@ export const flow = pgTable("flow", {
   slug: text("slug").unique(),
   name: text("name").notNull(),
   isSample: boolean("is_sample").notNull().default(false),
+  /** Null exactly for a sample Flow, which every Organization can use but none can change. */
+  orgId: orgId(),
   clonedFromId: uuid("cloned_from_id"),
   updatedByEmail: text("updated_by_email").notNull(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
-});
+}, (t) => [index("flow_org_idx").on(t.orgId), check("flow_sample_has_no_org", sql`${t.isSample} = (${t.orgId} is null)`)]);
 
 export const flowNode = pgTable("flow_node", {
   id: id(),
@@ -304,6 +366,8 @@ export const flowVersion = pgTable(
   {
     id: id(),
     flowId: uuid("flow_id").notNull(),
+    /** The Flow's Organization, kept here because the history outlives the Flow; null for a sample's history. */
+    orgId: orgId(),
     seq: integer("seq").notNull(),
     kind: text("kind").$type<FlowVersionKind>().notNull(),
     actorEmail: text("actor_email").notNull(),
@@ -313,7 +377,11 @@ export const flowVersion = pgTable(
     summary: jsonb("summary").$type<FlowChange[]>().notNull().default([]),
     detail: jsonb("detail").$type<FlowVersionDetail>().notNull().default({}),
   },
-  (t) => [uniqueIndex("flow_version_flow_seq_idx").on(t.flowId, t.seq), index("flow_version_kind_at_idx").on(t.kind, t.at)],
+  (t) => [
+    uniqueIndex("flow_version_flow_seq_idx").on(t.flowId, t.seq),
+    index("flow_version_kind_at_idx").on(t.kind, t.at),
+    index("flow_version_org_idx").on(t.orgId),
+  ],
 );
 
 export type FlowVersionDetail = { clonedFrom?: string; restoredFromVersionId?: string; nodeId?: string; nodeName?: string };
@@ -321,6 +389,7 @@ export type FlowVersionDetail = { clonedFrom?: string; restoredFromVersionId?: s
 export const batch = pgTable("batch", {
   id: id(),
   createdAt: createdAt(),
+  orgId: ownOrgId(),
   /** Null once its Flow was deleted; its Runs keep their Flow snapshot. */
   flowId: uuid("flow_id").references(() => flow.id, { onDelete: "set null" }),
   starterMemberId: uuid("starter_member_id")
@@ -334,6 +403,7 @@ export const run = pgTable(
   {
     id: id(),
     createdAt: createdAt(),
+    orgId: ownOrgId(),
     batchId: uuid("batch_id")
       .notNull()
       .references(() => batch.id),
@@ -368,6 +438,7 @@ export const run = pgTable(
   },
   (t) => [
     index("run_machine_queue_idx").on(t.machineId, t.state, t.queuedAt),
+    index("run_org_idx").on(t.orgId, t.createdAt),
     // One Active Run per Ticket (TIC-7).
     uniqueIndex("run_one_active_per_ticket_idx")
       .on(t.ticketId)

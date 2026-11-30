@@ -1,13 +1,13 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useOrgRouter } from "./org-link";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { NotifyEvent } from "@clauderon/protocol";
 import { Icon } from "./icons";
 import { NOTIFY_KEY, chooseDisplay, notifyTag, notifyText, parseNotify, readEnabled, switchState, type NotifyPermission } from "./notify";
 import { useShellSocket } from "./shell-socket";
 
-type Toast = { id: number; runId: string; title: string; body: string };
+type Toast = { id: number; runId: string; orgSlug?: string; title: string; body: string };
 type Setting = { enabled: boolean; permission: NotifyPermission; unanswered: boolean; toggle: () => void };
 
 const NotifySetting = createContext<Setting | null>(null);
@@ -31,7 +31,7 @@ function storage(): Storage | null {
  * focused tab, a toast. Off until the Member turns it on in this browser.
  */
 export function NotificationsProvider({ children }: { children: ReactNode }) {
-  const router = useRouter();
+  const router = useOrgRouter();
   const socket = useShellSocket();
   const [enabled, setEnabled] = useState(false);
   const [permission, setPermission] = useState<NotifyPermission>("default");
@@ -55,9 +55,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const open = useCallback(
-    (runId: string) => {
+    (runId: string, orgSlug?: string) => {
       window.focus();
-      router.push(`/runs/${encodeURIComponent(runId)}`);
+      const path = `/runs/${encodeURIComponent(runId)}`;
+      // The Run's own Organization, which may not be the one this tab shows (ADR 0013).
+      router.push(orgSlug ? `/o/${orgSlug}${path}` : path);
     },
     [router],
   );
@@ -73,7 +75,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         try {
           const notification = new Notification(title, { body, tag: notifyTag(event) });
           notification.onclick = () => {
-            open(event.runId);
+            open(event.runId, event.orgSlug);
             notification.close();
           };
         } catch {
@@ -82,7 +84,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         return;
       }
       const id = nextId.current++;
-      setToasts((all) => [...all.slice(-3), { id, runId: event.runId, title, body }]);
+      setToasts((all) => [...all.slice(-3), { id, runId: event.runId, orgSlug: event.orgSlug, title, body }]);
       setTimeout(() => dismiss(id), TOAST_MS);
     },
     [open, dismiss],
@@ -108,8 +110,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         // storage unavailable: the choice lasts for this page only
       }
     };
+    // Read the permission again: it may have been allowed in the site settings since the page loaded.
     const now = currentPermission();
-    if (now === "unsupported" || now === "denied") return setPermission(now);
+    setPermission(now);
+    if (now === "unsupported" || now === "denied") return;
     if (enabled && now === "granted") return save(false);
     if (now === "granted") return save(true);
     // Asked only from this click (#198). A dismissed or quietly blocked prompt
@@ -136,7 +140,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
                 className="notify-toast-open"
                 onClick={() => {
                   dismiss(t.id);
-                  open(t.runId);
+                  open(t.runId, t.orgSlug);
                 }}
               >
                 {/* Ticket and Node text is rendered as plain text, never as HTML. */}
@@ -163,10 +167,11 @@ export function NotificationsToggle() {
     <section className="card notify-card" aria-labelledby="notify-card-h">
       <div className="notify-card-head">
         <h2 id="notify-card-h">{state.label}</h2>
-        <span className="fe-switch">
+        {/* A label, so a click on the drawn track (painted above the hidden checkbox) reaches the checkbox. */}
+        <label className="fe-switch">
           <input type="checkbox" role="switch" aria-labelledby="notify-card-h" checked={state.on} disabled={state.disabled} onChange={setting.toggle} />
           <span aria-hidden="true" />
-        </span>
+        </label>
       </div>
       <p className="small muted">
         Get a notification when one of your Runs needs you at an Approve or Grill Node, when it ends, or when someone else approves, rejects, answers,

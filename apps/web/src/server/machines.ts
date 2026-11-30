@@ -15,7 +15,7 @@ import {
   type Machine,
   type MachineRow,
 } from "@clauderon/db";
-import type { AppDeps, Viewer } from "./deps";
+import type { AppDeps, OrgContext, Viewer } from "./deps";
 
 // Machines (ADR 0006) as plain functions over the database, so tests drive
 // them directly and pages and actions stay thin.
@@ -40,10 +40,10 @@ const view = (machine: MachineRow, viewer: Viewer): Omit<MachineView, "queue"> =
   tokenRepos: machine.ghTokenScope?.tokenRepos ?? [],
 });
 
-/** The Machines page: every Member's Machine, the viewer's first. */
-export async function viewMachines(deps: AppDeps, viewer: Viewer) {
-  const [rows, projects] = await Promise.all([listMachines(deps.db), listProjects(deps.db)]);
-  const [queues, keyOf] = [await queuedRuns(deps.db, rows.map((m) => m.id)), ticketKeys(projects)];
+/** The Machines page: the Machine of each Member of the Organization, the viewer's first; queues show its own Runs only. */
+export async function viewMachines(deps: AppDeps, org: OrgContext, viewer: Viewer) {
+  const [rows, projects] = await Promise.all([listMachines(deps.db, org.id), listProjects(deps.db, org.id)]);
+  const [queues, keyOf] = [await queuedRuns(deps.db, rows.map((m) => m.id), org.id), ticketKeys(projects)];
   const machines = rows.map((m) => ({
     ...view(m, viewer),
     // Queued Runs in start order (spec M2 §6).
@@ -56,11 +56,11 @@ export async function viewMachines(deps: AppDeps, viewer: Viewer) {
  * The Machine page: one Machine with the Runs holding its Slots and its
  * queue. Every Member can read it; only the owner gets the actions (MEM-2).
  */
-export async function viewMachine(deps: AppDeps, viewer: Viewer, machineId: string) {
-  const { machines } = await viewMachines(deps, viewer);
+export async function viewMachine(deps: AppDeps, org: OrgContext, viewer: Viewer, machineId: string) {
+  const { machines } = await viewMachines(deps, org, viewer);
   const machine = machines.find((m) => m.id === machineId);
   if (!machine) return "not-found" as const;
-  const [running, projects] = await Promise.all([slotRuns(deps.db, [machine.id]), listProjects(deps.db)]);
+  const [running, projects] = await Promise.all([slotRuns(deps.db, [machine.id], org.id), listProjects(deps.db, org.id)]);
   const keyOf = ticketKeys(projects);
   const using = (running.get(machine.id) ?? []).map((r, i) => ({ ...r, position: i + 1, key: keyOf(r.projectId, r.ticketNumber) }));
   return { machine, using, canRemove: canRemoveMachine(deps, viewer, machine) };
@@ -181,15 +181,3 @@ export async function removeMachine(deps: AppDeps, viewer: Viewer, machineId: st
   return { ok: true };
 }
 
-/** The Machines columns a Member can sort by. */
-export const MACHINE_SORTS = ["name", "owner", "status", "busy"] as const;
-
-/** Offline sorts before online, so the longest-offline Machines are easy to find; unpaired first of all. */
-const stateRank = (m: MachineView) => (!m.paired ? 0 : m.connected ? 2 : 1);
-
-export const machineSortKeys = {
-  name: (m: MachineView) => m.name ?? m.owner.name ?? m.owner.email,
-  owner: (m: MachineView) => m.owner.name ?? m.owner.email,
-  status: (m: MachineView) => stateRank(m),
-  busy: (m: MachineView) => m.inUse,
-};

@@ -113,7 +113,7 @@ Acceptance checks:
 
 ### Out of scope
 
-- Sign-in methods other than Google (password, GitHub OAuth, other SSO), roles and permissions other than the Operator, multiple teams, billing.
+- Sign-in methods other than Google (password, GitHub OAuth, other SSO), roles and permissions other than the Operator, multiple teams, billing. Multiple teams and the Owner, Admin and Member Roles were added after v1 as Organizations ([ADR 0013](../adr/0013-organizations-are-the-tenant-boundary.md)).
 - Ticket sources other than GitHub Issues, and code hosts other than GitHub.
 - Agents other than Claude Code.
 - More than one Pod Host; Pods on machines other than the Pod Host; VMs.
@@ -172,7 +172,7 @@ Priority: **Must** / **Should** / **Could**.
 | ID | Requirement | Priority |
 | --- | --- | --- |
 | TIC-1 | Ticket list per Project: key, title, labels, Ticket status. The key uses the repository name (`ledger-api#412`); when two Projects share a repository name, both show `owner/repo#n`. | Must |
-| TIC-2 | Search by title or key; filter by Project and Ticket status. | Should |
+| TIC-2 | The Tickets page lists open Tickets only. Search by title or key; filter by Project, and by one or more labels the open issues carry (a Ticket with any picked label shows), so a team tracks its own workflow with the labels it already uses. | Should |
 | TIC-3 | Select several Tickets → **Start** (see RUN-1). | Must |
 | TIC-4 | Ticket detail: issue body from GitHub, every Run of the Ticket, links to their pull requests and Artifacts. | Should |
 | TIC-5 | **Sync**, in the background after the Tickets page opens, pulls every open issue of a Project from GitHub, and the current state of every known Ticket (so an issue closed on GitHub shows `Closed`) and of every pull request opened by a Run. Sync never starts a Run. | Must |
@@ -193,7 +193,7 @@ Priority: **Must** / **Should** / **Could**.
 | FLW-6 | Node panel, for a Node placed in a Flow: its name, extra instructions for this Flow, optional Outputs on or off. | Must |
 | FLW-7 | A Flow cannot be edited or deleted while any Active Run uses it; it can still be viewed and cloned, and the editor shows which Run holds the lock. There are no Flow versions. | Must |
 | FLW-8 | Seed the sample Nodes and Flows below. Samples are edited and deleted like any Flow or Node (still subject to FLW-7 and FLW-10) and can be cloned. Seeding again only adds the samples that are missing; it never overwrites a Member's changes. | Must |
-| FLW-9 | Any Member can create a new Flow (it starts with the Ticket Input Node placed) and edit or delete any Flow or library Node, samples included; every change is recorded in the audit log. | Must |
+| FLW-9 | Any Member can create a new Flow (it starts empty and the Member places its Input Node) and edit or delete any Flow or library Node, samples included; every change is recorded in the audit log. | Must |
 | FLW-10 | A library Node cannot be edited while a Flow that uses it is locked. Editing a library Node changes every Flow that uses it. | Must |
 | FLW-11 | Each Flow has a History tab listing its changes, newest first: created, cloned or imported, each edit, each restore and each change to a library Node it uses, with who and when. An edit says what changed in plain words (Node added or removed, instructions edited, edge added, removed or rewired, Flow renamed, layout changed) and opens to the Flow's graph before and after. Deleted Flows are listed in a Deleted Flows view with who deleted them and when. A Member can restore a version as the current Flow (still refused while an Active Run locks it, FLW-7) or clone a version as a new Flow. Versions are full snapshots with known token patterns masked (NFR-1), kept forever (ADR 0012). | Should |
 

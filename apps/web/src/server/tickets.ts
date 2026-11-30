@@ -2,12 +2,14 @@ import { sortRows, type Sort } from "../components/sorting";
 import { isActive, ticketKeys, ticketStatus, type PullRequestState, type TicketStatus } from "@clauderon/core";
 import { listProjects, listTicketsWithRuns } from "@clauderon/db";
 import { pageOf, type Paging } from "../components/paging";
-import type { AppDeps } from "./deps";
+import type { AppDeps, OrgContext } from "./deps";
 
 export type TicketFilters = {
   projectId?: string;
   q?: string;
   status?: TicketStatus | string;
+  /** Only Tickets whose issue carries any of these labels, whatever the team named them. */
+  labels?: readonly string[];
   /** Open: every Ticket whose issue is open, any Status; Closed: closed on GitHub. */
   view?: TicketView;
 };
@@ -39,9 +41,14 @@ export function ticketViewParam(status: string | undefined): TicketView {
   return status === "Closed" ? "Closed" : "Open";
 }
 
+/** A repeated URL parameter as a list: blanks and repeats dropped. */
+export function listParam(value: string | string[] | undefined): string[] {
+  return [...new Set((Array.isArray(value) ? value : value ? [value] : []).filter(Boolean))];
+}
+
 /**
  * The Tickets page (TIC-1, TIC-2, TIC-3, TIC-6): key, title, labels and the
- * derived Ticket Status; search by title or key, filter by Project and status.
+ * derived Ticket Status; search by title or key, filter by Project, label and status.
  */
 /** The Tickets columns a Member can sort by. */
 export const TICKET_SORTS = ["issue", "title", "status", "latest"] as const;
@@ -53,13 +60,14 @@ const ticketSortKeys = {
   latest: (t: TicketRow) => t.latestRun?.state,
 };
 
-export async function viewTickets(deps: AppDeps, filters: TicketFilters, paging?: Paging, sort?: Sort) {
-  const [projects, tickets] = await Promise.all([listProjects(deps.db), listTicketsWithRuns(deps.db)]);
+export async function viewTickets(deps: AppDeps, org: OrgContext, filters: TicketFilters, paging?: Paging, sort?: Sort) {
+  const [projects, tickets] = await Promise.all([listProjects(deps.db, org.id), listTicketsWithRuns(deps.db, org.id)]);
   const keyOf = ticketKeys(projects);
   const q = filters.q?.trim().toLowerCase() ?? "";
 
   const rows: TicketRow[] = tickets.map((t) => {
     const runs = t.runs.map((r) => ({ ...r, pullRequestState: asPrState(r.pullRequestState) }));
+    const labels = Array.isArray(t.labels) ? (t.labels as string[]) : [];
     const real = [...runs].sort((a, b) => b.queuedAt.getTime() - a.queuedAt.getTime());
     const active = real.find((r) => isActive(r.state));
     const latest = real[0];
@@ -69,7 +77,7 @@ export async function viewTickets(deps: AppDeps, filters: TicketFilters, paging?
       number: t.number,
       key: keyOf(t.projectId, t.number),
       title: t.title,
-      labels: Array.isArray(t.labels) ? (t.labels as string[]) : [],
+      labels,
       url: t.url,
       authorAssociation: t.authorAssociation,
       status: ticketStatus({ issueState: t.issueState === "closed" ? "closed" : "open" }, runs),
@@ -88,9 +96,17 @@ export async function viewTickets(deps: AppDeps, filters: TicketFilters, paging?
 
   const inView = (r: TicketRow) => !filters.view || (filters.view === "Closed") === (r.status === "Closed");
   const views: Record<TicketView, number> = { Open: matching.filter((r) => r.status !== "Closed").length, Closed: counts.Closed ?? 0 };
+
+  // The label choices: every label on the Tickets in view that the search matches, most used first.
+  const perLabel = new Map<string, number>();
+  for (const r of matching) if (inView(r)) for (const l of r.labels) perLabel.set(l, (perLabel.get(l) ?? 0) + 1);
+  const labelCounts = [...perLabel].sort(([a, n], [b, m]) => m - n || a.localeCompare(b));
+
+  const withLabel = (r: TicketRow) => !filters.labels?.length || r.labels.some((l) => filters.labels!.includes(l));
+  const keep = (r: TicketRow) => inView(r) && (!filters.status || r.status === filters.status) && withLabel(r);
   // Sorted before paging, so the order covers the whole list.
-  const listed = sortRows(matching.filter((r) => inView(r) && (!filters.status || r.status === filters.status)), sort, ticketSortKeys);
+  const listed = sortRows(matching.filter(keep), sort, ticketSortKeys);
   // Without paging (tests, callers that need them all), every listed Ticket.
   const shown = paging ? pageOf(listed, paging) : { rows: listed, page: 1, total: listed.length };
-  return { projects, all: rows, counts, views, total: matching.length, listed: shown.total, page: shown.page, rows: shown.rows };
+  return { projects, all: rows, counts, views, labelCounts, total: matching.length, listed: shown.total, page: shown.page, rows: shown.rows };
 }

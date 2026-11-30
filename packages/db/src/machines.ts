@@ -56,12 +56,18 @@ export async function machineActiveRuns(db: Db, machineIds: readonly string[]): 
 
 export type MachineRow = Machine & { owner: { email: string; name: string | null; pictureUrl: string | null } } & MachineRunCounts;
 
-/** Every Machine with its owner, Slots in use and queue, for the Machines page. */
-export async function listMachines(db: Db): Promise<MachineRow[]> {
+/**
+ * The Machines of an Organization's Members with their owner and Slots in use, for the Machines
+ * page (ADR 0013). A Machine is its Member's and shared by their Organizations, so its counts
+ * cover all of them; its queue and Slots list only this Organization's Runs (`slotRuns`).
+ * Without `orgId` (the Gateway, which serves every Machine), all Machines.
+ */
+export async function listMachines(db: Db, orgId?: string): Promise<MachineRow[]> {
   const rows = await db
     .select({ machine, owner: { email: member.email, name: member.name, pictureUrl: member.pictureUrl } })
     .from(machine)
     .innerJoin(member, eq(member.id, machine.memberId))
+    .where(orgId ? sql`exists (select 1 from membership where membership.member_id = ${member.id} and membership.org_id = ${orgId})` : undefined)
     .orderBy(asc(member.email));
   const counts = await machineRunCounts(
     db,
@@ -184,7 +190,7 @@ export type MachineRun = {
 export type QueuedRun = MachineRun;
 
 /** Each Machine's Runs in the given states, oldest first. */
-async function machineRunsIn(db: Db, machineIds: readonly string[], states: MachineRun["state"][]): Promise<Map<string, MachineRun[]>> {
+async function machineRunsIn(db: Db, machineIds: readonly string[], states: MachineRun["state"][], orgId?: string): Promise<Map<string, MachineRun[]>> {
   const byMachine = new Map<string, MachineRun[]>(machineIds.map((id) => [id, []]));
   if (machineIds.length === 0) return byMachine;
   const rows = await db
@@ -202,18 +208,18 @@ async function machineRunsIn(db: Db, machineIds: readonly string[], states: Mach
     .from(run)
     .leftJoin(ticket, eq(ticket.id, run.ticketId))
     .leftJoin(flow, eq(flow.id, run.flowId))
-    .where(and(inArray(run.machineId, [...machineIds]), inArray(run.state, states)))
+    .where(and(inArray(run.machineId, [...machineIds]), inArray(run.state, states), orgId ? eq(run.orgId, orgId) : undefined))
     .orderBy(asc(run.queuedAt), asc(run.id));
   for (const { machineId, ...entry } of rows) byMachine.get(machineId!)!.push(entry);
   return byMachine;
 }
 
-/** The Queued Runs of each Machine in the order they will start (POD-3, spec M2 §6). */
-export function queuedRuns(db: Db, machineIds: readonly string[]): Promise<Map<string, QueuedRun[]>> {
-  return machineRunsIn(db, machineIds, ["queued"]);
+/** The Queued Runs of each Machine in the order they will start (POD-3, spec M2 §6); with `orgId`, only that Organization's. */
+export function queuedRuns(db: Db, machineIds: readonly string[], orgId?: string): Promise<Map<string, QueuedRun[]>> {
+  return machineRunsIn(db, machineIds, ["queued"], orgId);
 }
 
-/** The Runs holding each Machine's Slots: Running or Waiting for a human. */
-export function slotRuns(db: Db, machineIds: readonly string[]): Promise<Map<string, MachineRun[]>> {
-  return machineRunsIn(db, machineIds, ["running", "waiting_for_human"]);
+/** The Runs holding each Machine's Slots: Running or Waiting for a human; with `orgId`, only that Organization's. */
+export function slotRuns(db: Db, machineIds: readonly string[], orgId?: string): Promise<Map<string, MachineRun[]>> {
+  return machineRunsIn(db, machineIds, ["running", "waiting_for_human"], orgId);
 }

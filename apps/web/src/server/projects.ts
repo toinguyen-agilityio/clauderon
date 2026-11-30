@@ -1,8 +1,7 @@
-import { isActive, type Repository } from "@clauderon/core";
+import { can, isActive, type Repository } from "@clauderon/core";
 import {
   enableProject,
   getRunContext,
-  isOperator,
   listTicketsWithRuns,
   listProjects,
   openTicketsMissingFrom,
@@ -15,7 +14,7 @@ import {
   type EnableResult,
   type RemoveProjectResult,
 } from "@clauderon/db";
-import type { AppDeps, Viewer } from "./deps";
+import type { AppDeps, OrgContext, Viewer } from "./deps";
 
 // Projects and Sync (spec M1 §3). Sync runs in the background after the
 // Tickets page renders; it never starts a Run and never writes to GitHub (TIC-9).
@@ -23,8 +22,8 @@ import type { AppDeps, Viewer } from "./deps";
 const PR_REFRESH_MS = 60_000;
 
 /** The Projects page: each Project with its open Tickets and Active Runs. */
-export async function viewProjects(deps: AppDeps) {
-  const [projects, tickets] = await Promise.all([listProjects(deps.db), listTicketsWithRuns(deps.db)]);
+export async function viewProjects(deps: AppDeps, org: OrgContext) {
+  const [projects, tickets] = await Promise.all([listProjects(deps.db, org.id), listTicketsWithRuns(deps.db, org.id)]);
   return projects.map((p) => {
     const own = tickets.filter((t) => t.projectId === p.id);
     return {
@@ -40,8 +39,8 @@ export async function viewProjects(deps: AppDeps) {
  * Deliberately not per Member or Machine: the app cannot see a `gh` login's access before a repository
  * is a Project (spec M1 §3.1, issue #89).
  */
-export async function enableableRepositories(deps: AppDeps): Promise<Repository[]> {
-  const [repos, projects] = await Promise.all([deps.github.listRepositories(), listProjects(deps.db)]);
+export async function enableableRepositories(deps: AppDeps, org: OrgContext): Promise<Repository[]> {
+  const [repos, projects] = await Promise.all([deps.github.listRepositories(), listProjects(deps.db, org.id)]);
   const enabled = new Set(projects.map((p) => `${p.owner}/${p.repo}`.toLowerCase()));
   return repos
     .filter((r) => !enabled.has(`${r.owner}/${r.repo}`.toLowerCase()))
@@ -50,28 +49,29 @@ export async function enableableRepositories(deps: AppDeps): Promise<Repository[
 
 export type EnableRepositoryResult = EnableResult | { ok: false; reason: "not-readable" | "no-branch" };
 
-/** Only an Operator enables or removes a Project; every Member reads them. */
-export const canManageProjects = (deps: AppDeps, viewer: Viewer) => isOperator(viewer.email, deps.operators);
+/** Only an Organization's Owners and Admins enable or remove a Project; every Member reads them (ADR 0013). */
+export const canManageProjects = (org: OrgContext) => can(org.role, "manage-projects");
 
 /** Enable a repository with its base branch (PRJ-1). */
 export async function enableRepository(
   deps: AppDeps,
+  org: OrgContext,
   viewer: Viewer,
   input: { owner: string; repo: string; baseBranch: string },
 ): Promise<EnableRepositoryResult | "not-found"> {
-  if (!canManageProjects(deps, viewer)) return "not-found";
+  if (!canManageProjects(org)) return "not-found";
   const repos = await deps.github.listRepositories();
   const repository = repos.find((r) => r.owner === input.owner && r.repo === input.repo);
   if (!repository) return { ok: false, reason: "not-readable" };
   const branches = await deps.github.listBranches(repository.owner, repository.repo);
   if (!branches.includes(input.baseBranch)) return { ok: false, reason: "no-branch" };
-  return enableProject(deps.db, viewer.email, { owner: repository.owner, repo: repository.repo, baseBranch: input.baseBranch });
+  return enableProject(deps.db, org.id, viewer.email, { owner: repository.owner, repo: repository.repo, baseBranch: input.baseBranch });
 }
 
 /** Remove a Project with its Tickets and ended Runs; refused while it has Active Runs. */
-export async function removeRepository(deps: AppDeps, viewer: Viewer, projectId: string): Promise<RemoveProjectResult | "not-found"> {
-  if (!canManageProjects(deps, viewer)) return "not-found";
-  return removeProject(deps.db, viewer.email, projectId);
+export async function removeRepository(deps: AppDeps, org: OrgContext, viewer: Viewer, projectId: string): Promise<RemoveProjectResult | "not-found"> {
+  if (!canManageProjects(org)) return "not-found";
+  return removeProject(deps.db, org.id, viewer.email, projectId);
 }
 
 type SyncResult = { ok: true; summary: { added: number; updated: number; closed: number } } | { ok: false; error: string };
@@ -90,9 +90,9 @@ const lastAttempt = new Map<string, number>();
  * the Tickets page shows it over the last synced Tickets. Returns whether any
  * Project was synced.
  */
-export async function syncAllProjects(deps: AppDeps): Promise<boolean> {
+export async function syncAllProjects(deps: AppDeps, org: OrgContext): Promise<boolean> {
   const now = deps.clock.now().getTime();
-  const due = (await listProjects(deps.db)).filter((p) => {
+  const due = (await listProjects(deps.db, org.id)).filter((p) => {
     const last = Math.max(p.lastSyncedAt?.getTime() ?? 0, lastAttempt.get(p.id) ?? 0);
     return now - last >= SYNC_THROTTLE_MS;
   });
