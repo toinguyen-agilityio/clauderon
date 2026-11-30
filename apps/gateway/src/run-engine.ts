@@ -38,6 +38,7 @@ import {
   createAttempt,
   finishAttempt,
   getAttempt,
+  getRun,
   getMachine,
   getRunContext,
   interruptRun,
@@ -189,8 +190,9 @@ export class RunEngine {
     });
   }
 
-  workspaceReady({ runId, worktreePath, attachments: delivered }: Payload<"workspace.ready">): Promise<void> {
+  workspaceReady({ runId, worktreePath, attachments: delivered }: Payload<"workspace.ready">, machineId: string): Promise<void> {
     return this.serial(async () => {
+      if (!(await this.runOnMachine(runId, machineId, "workspace.ready"))) return;
       const waiting = (await attachmentsOfRun(this.opts.db, runId)).filter((a) => !a.delivered).length;
       if (waiting > 0) {
         if (delivered !== waiting) {
@@ -208,15 +210,36 @@ export class RunEngine {
   }
 
   /** The Agent removed a Run's worktree (RUN-14): nothing is left to clean up. */
-  workspaceCleaned({ runId }: Payload<"workspace.cleaned">): Promise<void> {
+  workspaceCleaned({ runId }: Payload<"workspace.cleaned">, machineId: string): Promise<void> {
     return this.serial(async () => {
+      if (!(await this.runOnMachine(runId, machineId, "workspace.cleaned"))) return;
       const ctx = await getRunContext(this.opts.db, runId);
       if (ctx && (ctx.run.state === "succeeded" || ctx.run.state === "cancelled")) await updateRun(this.opts.db, runId, { worktreePath: null });
     });
   }
 
-  workspaceFailed({ runId, error }: Payload<"workspace.failed">): Promise<void> {
-    return this.serial(() => this.fail(runId, `Workspace: ${this.hide(error)}`));
+  workspaceFailed({ runId, error }: Payload<"workspace.failed">, machineId: string): Promise<void> {
+    return this.serial(async () => {
+      if (await this.runOnMachine(runId, machineId, "workspace.failed")) await this.fail(runId, `Workspace: ${this.hide(error)}`);
+    });
+  }
+
+  /**
+   * Whether a Run is on the Machine that sent a message about it (#282). A Machine may
+   * only report on its own Runs; an unknown Run is ignored quietly, as a late message is.
+   */
+  private async runOnMachine(runId: string, machineId: string, type: string): Promise<boolean> {
+    const found = await getRun(this.opts.db, runId);
+    if (!found) return false;
+    if (found.machineId === machineId) return true;
+    this.log(`machine ${machineId} sent ${type} for a Run on another Machine`);
+    return false;
+  }
+
+  /** The Attempt, when its Run is on the Machine that sent a message about it (#282). */
+  private async attemptOnMachine(attemptId: string, machineId: string, type: string) {
+    const found = await getAttempt(this.opts.db, attemptId);
+    return found && (await this.runOnMachine(found.runId, machineId, type)) ? found : null;
   }
 
   /**
@@ -420,14 +443,15 @@ export class RunEngine {
   }
 
   /** A log line: masked again with the app's secrets, stored, then streamed (NFR-1, NFR-5). */
-  async nodeLog(line: Payload<"node.log">): Promise<void> {
+  async nodeLog(line: Payload<"node.log">, machineId: string): Promise<void> {
+    if (!(await this.attemptOnMachine(line.attemptId, machineId, "node.log"))) return;
     const text = this.hide(line.text);
-    if (!(await getAttempt(this.opts.db, line.attemptId))) return;
     await appendLogChunk(this.opts.db, { attemptId: line.attemptId, seq: line.seq, stream: line.stream, text, at: this.now() });
     this.opts.live.log({ attemptId: line.attemptId, seq: line.seq, stream: line.stream, text });
   }
 
-  async nodeUsage(usage: Payload<"node.usage">): Promise<void> {
+  async nodeUsage(usage: Payload<"node.usage">, machineId: string): Promise<void> {
+    if (!(await this.attemptOnMachine(usage.attemptId, machineId, "node.usage"))) return;
     await setAttemptUsage(this.opts.db, usage.attemptId, {
       inputTokens: usage.inputTokens,
       outputTokens: usage.outputTokens,
@@ -447,9 +471,9 @@ export class RunEngine {
   }
 
   /** Stores the Outputs and moves on, or fails the Attempt and the Run with its reason. */
-  nodeResult(result: Payload<"node.result">): Promise<void> {
+  nodeResult(result: Payload<"node.result">, machineId: string): Promise<void> {
     return this.serial(async () => {
-      const attempt = await getAttempt(this.opts.db, result.attemptId);
+      const attempt = await this.attemptOnMachine(result.attemptId, machineId, "node.result");
       if (!attempt || attempt.state !== "running") return;
       const ctx = await getRunContext(this.opts.db, attempt.runId);
       const node = ctx?.snapshot.nodes.find((n) => n.id === attempt.flowNodeId);

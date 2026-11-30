@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ticketStatus, type OutputType, type RunInput } from "@clauderon/core";
 import { appendAttemptTurns, attachmentsOfRun, retryRun, attemptsOfRun, buildFlowSnapshot, sealAttachment, cancelRun, clearTurnTargetsBefore, getRun, listTicketsWithRuns, logChunksOf, nodeAttemptHistory, schema, sql, startBatch, type Db } from "@clauderon/db";
-import type { FakeAgent } from "@clauderon/testing";
+import { FakeAgent } from "@clauderon/testing";
 import {
   createTestDatabase,
   memberRow,
@@ -636,5 +636,60 @@ describe("Retention of Inspector turns (#105, NFR-5)", () => {
     expect(after.turns).toEqual([{ index: 0, calls: [{ tool: "Read", target: null, resultBytes: 400 }], newInput: 10, cacheCreated: 30, cacheRead: 60, output: 20 }]);
     // Already cleared: nothing left to do.
     expect(await clearTurnTargetsBefore(db, new Date(clock.now().getTime() + 86_400_000))).toBe(0);
+  });
+});
+
+describe("messages about another Machine's Run (#282)", () => {
+  it("node.log, node.usage, node.result and workspace.* from another Machine change nothing; the Run's own Machine still works", async () => {
+    const logs: string[] = [];
+    const { member, machine, tickets, gateway, agent, clock, flush } = await setup(2, 1, { log: (m) => logs.push(m) });
+    const held: (() => void)[] = [];
+    succeedEverything(agent, { hold: (finish) => held.push(finish) });
+    const start = await startSampleBatch(db, member, machine.id, [tickets[0]!.id], clock.now(), "");
+    if (!start.ok) throw new Error("start failed");
+    const runId = start.runIds[0]!;
+    await gateway.engine.schedule(machine.id);
+    await flush();
+    const code = (await attemptsOfRun(db, runId)).find((a) => a.state === "running")!;
+
+    // Bo pairs a Machine of their own and sends messages naming Ann's Run and Attempt.
+    const bo = await memberRow(db, "bo@example.com", "Bo");
+    const boMachine = await machineRow(db, bo.id, { token: "bo-token" });
+    const boAgent = new FakeAgent("bo-process");
+    const [boSide, gatewaySide] = memorySocketPair();
+    gateway.links.attach(gatewaySide, "Bearer bo-token");
+    boAgent.connect(boSide);
+    await flush();
+    boAgent.send("node.log", { attemptId: code.id, seq: 99, stream: "stdout", text: "forged line" });
+    boAgent.send("node.usage", { attemptId: code.id, inputTokens: 999, outputTokens: 999 });
+    boAgent.send("node.result", { attemptId: code.id, exitCode: 0, result: { outputs: { summary: "forged" } }, sessionId: "evil" });
+    boAgent.send("workspace.ready", { runId, worktreePath: "/evil" });
+    boAgent.send("workspace.failed", { runId, error: "forged failure" });
+    await flush();
+
+    expect(await logChunksOf(db, code.id)).toEqual([]);
+    const after = (await attemptsOfRun(db, runId)).find((a) => a.id === code.id)!;
+    expect(after).toMatchObject({ state: "running", inputTokens: null, outputs: [], claudeSessionId: null });
+    expect(await getRun(db, runId)).toMatchObject({ state: "running", worktreePath: `/workspace/runs/${runId}` });
+    // Logged without the message body.
+    const rejected = logs.filter((m) => m.includes("for a Run on another Machine"));
+    expect(rejected).toEqual(
+      ["node.log", "node.usage", "node.result", "workspace.ready", "workspace.failed"].map((type) => `machine ${boMachine.id} sent ${type} for a Run on another Machine`),
+    );
+
+    // Ann's own Machine still finishes the Run.
+    for (let step = 0; step < 20 && held.length > 0; step++) {
+      held.shift()!();
+      await flush();
+    }
+    expect(await getRun(db, runId)).toMatchObject({ state: "succeeded", worktreePath: `/workspace/runs/${runId}` });
+    expect((await logChunksOf(db, code.id)).map((c) => c.text)).toEqual(["running agent"]);
+
+    boAgent.send("workspace.cleaned", { runId });
+    await flush();
+    expect((await getRun(db, runId))!.worktreePath).toBe(`/workspace/runs/${runId}`);
+    agent.send("workspace.cleaned", { runId });
+    await flush();
+    expect((await getRun(db, runId))!.worktreePath).toBeNull();
   });
 });
