@@ -1398,7 +1398,7 @@ a.proj-count:hover span { color: var(--fg); }
 .tk-filter-btn::after { content: ""; flex: none; width: 5px; height: 5px; margin: 0 2px 3px 4px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: 0.7; }
 .tk-filter-btn[aria-busy="true"] { opacity: 0.7; }
 .tk-filter-k { color: var(--fg3); font-weight: 500; }
-.tk-filter-pop { position: fixed; z-index: 30; width: 260px; padding: 6px; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--panel-solid); box-shadow: var(--shadow-lift); }
+.tk-filter-pop { position: fixed; z-index: 30; width: 260px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 6px; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--panel-solid); box-shadow: var(--shadow-lift); }
 .tk-filter-h { display: flex; align-items: center; justify-content: space-between; margin: 6px 8px 4px; font-size: 11.5px; font-weight: 600; color: var(--fg3); text-transform: uppercase; letter-spacing: 0.04em; }
 .tk-filter-clear { border: 0; background: none; padding: 0; color: var(--accent-text); font: inherit; text-transform: none; letter-spacing: 0; cursor: pointer; }
 .tk-filter-labels { max-height: 260px; overflow: auto; }
