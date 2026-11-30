@@ -63,7 +63,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
             <span className="members-name">
               {m.name ?? <span className="faint">No name yet</span>}
               {m.you && <span className="mem-you">you</span>}
-              {!view.canChangeRoles && <span className={`tag${m.role === "owner" ? " mem-owner" : ""}`}>{ROLE_NAME[m.role]}</span>}
+              {(!view.canChangeRoles || m.role === "owner") && <span className={`tag${m.role === "owner" ? " mem-owner" : ""}`}>{ROLE_NAME[m.role]}</span>}
             </span>
             <span className="mono faint">{m.email}</span>
           </div>
@@ -90,7 +90,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
         </td>
         <td className="actions">
           <div className="row members-actions">
-            {view.canChangeRoles && <RoleSelect memberId={m.id} role={m.role} who={who} />}
+            {view.canChangeRoles && m.role !== "owner" && <RoleSelect memberId={m.id} role={m.role} who={who} orgName={org.name} />}
             {m.you ? <RemoveFromOrg memberId={m.id} who={who} orgName={org.name} leaving /> : m.canRemove ? <RemoveFromOrg memberId={m.id} who={who} orgName={org.name} /> : null}
           </div>
         </td>
@@ -141,7 +141,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
           <h1>Members</h1>
           <p className="sub">
             Everyone in {org.name}, and the Machine their Runs run on.{" "}
-            {view.canInvite ? "Clauderon doesn't email invitations: copy the link and send it yourself." : "Owners and Admins invite and remove people."}
+            {view.canInvite ? "Clauderon doesn't email invitations: copy the link and send it yourself." : "The Owner and Admins invite and remove people."}
           </p>
         </div>
       </div>

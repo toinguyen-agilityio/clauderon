@@ -81,7 +81,14 @@ export const membership = pgTable(
     role: orgRole("role").notNull(),
     createdAt: createdAt(),
   },
-  (t) => [primaryKey({ columns: [t.orgId, t.memberId] }), index("membership_member_idx").on(t.memberId)],
+  (t) => [
+    primaryKey({ columns: [t.orgId, t.memberId] }),
+    index("membership_member_idx").on(t.memberId),
+    // Exactly one Owner per Organization: ownership moves only by the Owner handing it over.
+    uniqueIndex("membership_one_owner_idx")
+      .on(t.orgId)
+      .where(sql`${t.role} = 'owner'`),
+  ],
 );
 
 /** An invitation to join an Organization by email; only the token's SHA-256 is kept. */

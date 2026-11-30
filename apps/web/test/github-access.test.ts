@@ -81,8 +81,9 @@ describe("The app's GitHub token on the Projects page (PRJ-2, ADR 0010)", () => 
     expect((await db.select().from(schema.auditEntry)).map((a) => a.action)).toEqual(["github.token.set", "github.token.set", "github.token.remove"]);
   });
 
-  it("refuses a token GitHub refuses, an empty one, and any Member who is not an Owner or Admin", async () => {
+  it("refuses a token GitHub refuses, an empty one, and anyone who is not the Owner, Admins included", async () => {
     const asMember = { ...org, role: "member" as const };
+    const asAdmin = { ...org, role: "admin" as const };
     const op = await memberRow(db, "op@example.com");
     const bob = await memberRow(db, "bob@example.com");
     expect(await saveGitHubToken(deps, org, op, "ghp_revoked")).toEqual({ ok: false, error: expect.stringContaining("refused") });
@@ -90,11 +91,13 @@ describe("The app's GitHub token on the Projects page (PRJ-2, ADR 0010)", () => 
     expect(await saveGitHubToken(deps, org, op, "two words")).toMatchObject({ ok: false });
     expect(await saveGitHubToken(deps, asMember, bob, TOKEN)).toBe("not-found");
     expect(await removeGitHubToken(deps, asMember, bob)).toBe("not-found");
+    expect(await saveGitHubToken(deps, asAdmin, bob, TOKEN)).toBe("not-found");
+    expect(await removeGitHubToken(deps, asAdmin, bob)).toBe("not-found");
     expect(await db.select().from(schema.githubAccess)).toEqual([]);
   });
 
   it("GitHub reads fail with a pointer to the Projects page when no token is set or SESSION_SECRET changed", async () => {
-    await expect(appGitHubToken(db, org.id, SECRET)).rejects.toThrow("An Owner or Admin adds one on the Projects page");
+    await expect(appGitHubToken(db, org.id, SECRET)).rejects.toThrow("The organization's Owner adds one on the Projects page");
     const op = await memberRow(db, "op@example.com");
     await saveGitHubToken(deps, org, op, TOKEN);
     await expect(appGitHubToken(db, org.id, "rotated-secret")).rejects.toThrow("SESSION_SECRET changed");

@@ -6,13 +6,17 @@ describe("organization roles", () => {
     expect(ORG_ROLES).toEqual(["owner", "admin", "member"]);
   });
 
-  it("gives Owners everything", () => {
-    for (const a of ORG_ACTIONS) expect(can("owner", a)).toBe(true);
+  it("gives the Owner everything but inviting another Owner", () => {
+    expect(ORG_ACTIONS.filter((a) => !can("owner", a))).toEqual(["invite-owner"]);
   });
 
-  it("lets Admins invite and remove Members, manage Projects and the token, but not roles or the Org", () => {
-    const allowed: OrgAction[] = ["invite-member", "remove-member", "manage-projects", "manage-github-token", "edit-flows", "run"];
-    const refused: OrgAction[] = ["change-roles", "rename-org", "delete-org", "invite-admin", "invite-owner", "remove-admin", "remove-owner"];
+  it("lets nobody invite an Owner, since an Organization has exactly one", () => {
+    for (const r of ORG_ROLES) expect(can(r, "invite-owner")).toBe(false);
+  });
+
+  it("lets Admins invite and remove Members and manage Projects, but not roles, the Org or the token", () => {
+    const allowed: OrgAction[] = ["invite-member", "remove-member", "manage-projects", "edit-flows", "run"];
+    const refused: OrgAction[] = ["change-roles", "rename-org", "delete-org", "invite-admin", "invite-owner", "remove-admin", "remove-owner", "manage-github-token"];
     expect(allowed.every((a) => can("admin", a))).toBe(true);
     expect(refused.some((a) => can("admin", a))).toBe(false);
   });

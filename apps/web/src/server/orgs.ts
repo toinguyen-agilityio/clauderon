@@ -152,8 +152,8 @@ export async function revokeInvitation(deps: Pick<AppDeps, "db">, org: OrgContex
 const blocked = (reason: "not-found" | "last-owner" | "active-runs", activeRuns = 0, leaving = false) =>
   reason === "last-owner"
     ? leaving
-      ? "You're the only Owner. Make someone else an Owner first."
-      : "An organization needs at least one Owner. Make someone else an Owner first."
+      ? "You're the Owner. Make someone else the Owner first."
+      : "An organization has exactly one Owner. Make someone else the Owner to hand it over."
     : reason === "active-runs"
       ? `${leaving ? "You have" : "They have"} ${activeRuns} active ${activeRuns === 1 ? "Run" : "Runs"} here. Cancel ${activeRuns === 1 ? "it" : "them"} or wait until ${activeRuns === 1 ? "it ends" : "they end"}.`
       : "You can't do that.";
@@ -177,7 +177,7 @@ export async function viewSettings(deps: Pick<AppDeps, "db">, org: OrgContext) {
 export async function renameMyOrg(deps: Pick<AppDeps, "db">, org: OrgContext, viewer: Viewer, input: { name: string; slug: string }): Promise<ActionResult> {
   const result = await renameOrg(deps.db, org.id, actorOf(org, viewer), input);
   if (result.ok) return { ok: true, slug: result.org.slug };
-  return { ok: false, error: result.reason === "not-found" ? "Only Owners rename an organization." : NEW_ORG_ERRORS[result.reason] };
+  return { ok: false, error: result.reason === "not-found" ? "Only the Owner renames an organization." : NEW_ORG_ERRORS[result.reason] };
 }
 
 export async function deleteMyOrg(deps: Pick<AppDeps, "db">, org: OrgContext, viewer: Viewer, typedName: string): Promise<ActionResult> {
@@ -185,5 +185,5 @@ export async function deleteMyOrg(deps: Pick<AppDeps, "db">, org: OrgContext, vi
   if (result.ok) return { ok: true };
   if (result.reason === "confirm") return { ok: false, error: `Type ${org.name} exactly to confirm.` };
   if (result.reason === "active-runs") return { ok: false, error: `${result.activeRuns} ${result.activeRuns === 1 ? "Run is" : "Runs are"} still active here. Cancel them or wait until they end.` };
-  return { ok: false, error: "Only Owners delete an organization." };
+  return { ok: false, error: "Only the Owner deletes an organization." };
 }

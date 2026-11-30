@@ -76,8 +76,9 @@ export function defaultOrgName(person: { name: string | null; email: string }): 
 /**
  * The Organization a signed-in person lands in when they belong to none (ADR 0013): with
  * Invitations waiting, none (they choose on the Welcome page); else a new Organization of
- * their own. An Operator with none joins the oldest Organization as its Owner instead, which
- * is how the Operators of a one-team install find their team after the migration.
+ * their own. An Operator with none joins the oldest Organization instead, which is how the
+ * Operators of a one-team install find their team after the migration: as its Owner when it
+ * has none, else as an Admin, since an Organization has exactly one Owner.
  */
 export async function ensureLandingOrg(db: Db, person: { id: string; email: string; name: string | null }, isOperator: boolean): Promise<Organization | null> {
   const landing = await landingOrg(db, person.id);
@@ -85,7 +86,8 @@ export async function ensureLandingOrg(db: Db, person: { id: string; email: stri
   if (isOperator) {
     const [oldest] = await db.select().from(organization).orderBy(asc(organization.createdAt)).limit(1);
     if (oldest) {
-      await db.insert(membership).values({ orgId: oldest.id, memberId: person.id, role: "owner" }).onConflictDoNothing();
+      const role = (await ownerCount(db, oldest.id)) === 0 ? "owner" : "admin";
+      await db.insert(membership).values({ orgId: oldest.id, memberId: person.id, role }).onConflictDoNothing();
       return oldest;
     }
   }
@@ -215,7 +217,11 @@ export type MemberChangeResult =
   | { ok: false; reason: "not-found" | "last-owner" }
   | { ok: false; reason: "active-runs"; activeRuns: number };
 
-/** Only Owners change Roles; an Organization keeps at least one Owner. */
+/**
+ * Only the Owner changes Roles. An Organization has exactly one Owner: making someone else
+ * Owner hands ownership over, and the old Owner becomes an Admin; the Owner's own Role
+ * changes only that way.
+ */
 export async function changeRole(db: Db, orgId: string, actor: Actor, memberId: string, role: OrgRole): Promise<MemberChangeResult> {
   if (!can(actor.role, "change-roles") || !isUuid(memberId) || !ORG_ROLES.includes(role)) return { ok: false, reason: "not-found" };
   return db.transaction(async (tx) => {
@@ -223,6 +229,16 @@ export async function changeRole(db: Db, orgId: string, actor: Actor, memberId: 
     if (!current) return { ok: false, reason: "not-found" } as const;
     if (current.role === role) return { ok: true } as const;
     if (current.role === "owner" && (await ownerCount(tx, orgId)) <= 1) return { ok: false, reason: "last-owner" } as const;
+    if (role === "owner") {
+      // Step down first: the index allows one Owner per Organization.
+      const [was] = await tx
+        .update(membership)
+        .set({ role: "admin" })
+        .where(and(eq(membership.orgId, orgId), eq(membership.memberId, actor.id), eq(membership.role, "owner")))
+        .returning();
+      if (!was) return { ok: false, reason: "not-found" } as const;
+      await recordAudit(tx, { orgId, actorEmail: actor.email, action: "member.role", subjectType: "member", subjectId: actor.id, detail: { from: "owner", to: "admin" } });
+    }
     await tx.update(membership).set({ role }).where(and(eq(membership.orgId, orgId), eq(membership.memberId, memberId)));
     await recordAudit(tx, { orgId, actorEmail: actor.email, action: "member.role", subjectType: "member", subjectId: memberId, detail: { from: current.role, to: role } });
     return { ok: true } as const;
@@ -274,7 +290,8 @@ export type InviteResult = { ok: true; invitation: Invitation; token: string } |
 /**
  * Invites an email address to an Organization with a Role (ADR 0013): the app sends nothing; the
  * returned token makes the link to send. Inviting the same address again replaces the old
- * Invitation and its link. Owners invite any Role, Admins only Members.
+ * Invitation and its link. The Owner invites Admins and Members, Admins only Members; nobody
+ * invites an Owner, since an Organization has exactly one.
  */
 export async function inviteToOrg(db: Db, orgId: string, actor: Actor, rawEmail: string, role: OrgRole): Promise<InviteResult> {
   if (!ORG_ROLES.includes(role) || !can(actor.role, INVITE[role])) return { ok: false, reason: "not-found" };
@@ -364,10 +381,12 @@ export async function acceptInvite(db: Db, person: { id: string; email: string }
       .for("update");
     if (!invitation) return { ok: false, reason: "not-found" } as const;
     const [org] = await tx.select().from(organization).where(eq(organization.id, invitation.orgId));
-    await tx.insert(membership).values({ orgId: invitation.orgId, memberId: person.id, role: invitation.role }).onConflictDoNothing();
+    // An Invitation as Owner from before the one-Owner rule joins as an Admin.
+    const role = invitation.role === "owner" ? "admin" : invitation.role;
+    await tx.insert(membership).values({ orgId: invitation.orgId, memberId: person.id, role }).onConflictDoNothing();
     await tx.delete(orgInvite).where(eq(orgInvite.id, inviteId));
     await tx.update(member).set({ lastOrgId: invitation.orgId }).where(eq(member.id, person.id));
-    await recordAudit(tx, { orgId: invitation.orgId, actorEmail: person.email, action: "invite.accept", subjectType: "member", subjectId: person.id, detail: { role: invitation.role } });
+    await recordAudit(tx, { orgId: invitation.orgId, actorEmail: person.email, action: "invite.accept", subjectType: "member", subjectId: person.id, detail: { role } });
     return { ok: true, org: { id: org!.id, name: org!.name, slug: org!.slug } } as const;
   });
 }

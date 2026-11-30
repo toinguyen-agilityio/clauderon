@@ -183,6 +183,13 @@
       "when": 1795939288407,
       "tag": "0025_allowlist_to_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796023387103,
+      "tag": "0026_one_owner_per_org",
+      "breakpoints": true
     }
   ]
 }
