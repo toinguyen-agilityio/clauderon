@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { slugifyOrgName, type OrgRole } from "@clauderon/core";
 import { acceptAction, createOrgAction, declineAction, type OrgFormState } from "../app/org-actions";
 import { closeOnBackdrop } from "./dialog";
+import { useOrgSwitching } from "./org-link";
 import { Icon } from "./icons";
 
 // The Organization switcher (ADR 0013, design "Nameplate"): each Organization has a nameplate,
@@ -150,6 +151,20 @@ export function NewOrgDialog({ dialogRef }: { dialogRef: React.RefObject<HTMLDia
 /** The nameplate at the top of the sidebar, and the panel it opens. */
 export function OrgSwitcher({ current, orgs, invitations }: { current: Org; orgs: Org[]; invitations: Invitation[] }) {
   const [open, setOpen] = useState(false);
+  // The shell and page reload after the address changes (see OrgProvider), which takes a server
+  // round trip: until then the whole app is covered, so nobody acts on the old Organization's data.
+  // A pick only counts while the shell still shows the Organization it was made from.
+  const [picked, setPicked] = useState<{ from: string; to: string } | null>(null);
+  const inAddress = useOrgSwitching();
+  const targetSlug = inAddress ?? (picked?.from === current.slug ? picked.to : null);
+  const target = targetSlug && targetSlug !== current.slug ? orgs.find((o) => o.slug === targetSlug) : undefined;
+  const shown = target ?? current;
+  // A navigation that never lands (cancelled, offline) must not leave the app covered.
+  useEffect(() => {
+    if (!picked) return;
+    const t = setTimeout(() => setPicked(null), 15_000);
+    return () => clearTimeout(t);
+  }, [picked]);
   const panelRef = useRef<HTMLElement>(null);
   const plateRef = useRef<HTMLButtonElement>(null);
   const newRef = useRef<HTMLDialogElement>(null);
@@ -176,14 +191,22 @@ export function OrgSwitcher({ current, orgs, invitations }: { current: Org; orgs
         className="org-plate"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`Organization: ${current.name}. Switch organization`}
-        title={current.name}
+        aria-busy={target ? true : undefined}
+        aria-label={target ? `Switching to ${target.name}` : `Organization: ${current.name}. Switch organization`}
+        title={shown.name}
         onClick={() => setOpen((v) => !v)}
       >
-        <OrgMark name={current.name} slug={current.slug} />
+        <OrgMark name={shown.name} slug={shown.slug} />
         <span className="org-plate-text">
-          <span className="org-pn">{current.name}</span>
-          <span className="org-pr">You&apos;re {ROLE_ARTICLE[current.role]}</span>
+          <span className="org-pn">{shown.name}</span>
+          {target ? (
+            <span className="org-pr org-switching">
+              <span className="org-spin" aria-hidden />
+              Switching…
+            </span>
+          ) : (
+            <span className="org-pr">You&apos;re {ROLE_ARTICLE[current.role]}</span>
+          )}
         </span>
         {invitations.length > 0 && (
           <span className="badge" aria-label={`${invitations.length} invitations`}>
@@ -207,7 +230,12 @@ export function OrgSwitcher({ current, orgs, invitations }: { current: Org; orgs
             </div>
             <div className="org-list">
               {orgs.map((o) => (
-                <NextLink key={o.id} href={`/o/${o.slug}/tickets`} className={`org-row${o.id === current.id ? " cur" : ""}`} aria-current={o.id === current.id ? "true" : undefined} onClick={() => setOpen(false)}>
+                <NextLink key={o.id} href={`/o/${o.slug}/tickets`} className={`org-row${o.id === current.id ? " cur" : ""}`} aria-current={o.id === current.id ? "true" : undefined}
+                  onClick={() => {
+                    setOpen(false);
+                    if (o.id !== current.id) setPicked({ from: current.slug, to: o.slug });
+                  }}
+                >
                   <OrgMark name={o.name} slug={o.slug} />
                   <span className="grow">
                     <span className="org-pn">{o.name}</span>
@@ -248,6 +276,20 @@ export function OrgSwitcher({ current, orgs, invitations }: { current: Org; orgs
         </>,
         document.body,
       )}
+      {target &&
+        createPortal(
+          <div className="org-switch-cover" role="status" aria-live="polite">
+            <div className="org-switch-card">
+              <OrgMark name={target.name} slug={target.slug} size="lg" />
+              <div className="org-pn">{target.name}</div>
+              <div className="org-switching small muted">
+                <span className="org-spin" aria-hidden />
+                Switching organization…
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
       <NewOrgDialog dialogRef={newRef} />
     </>
   );
