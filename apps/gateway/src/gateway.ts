@@ -45,13 +45,13 @@ export function createGateway(opts: GatewayOptions) {
 
   links.on("machine.logins", (p, machineId) => machines.logins(p, machineId));
   links.on("machine.doctor", (p, machineId) => machines.doctor(p, machineId));
-  links.on("workspace.ready", (p) => engine.workspaceReady(p));
-  links.on("workspace.failed", (p) => engine.workspaceFailed(p));
-  links.on("workspace.cleaned", (p) => engine.workspaceCleaned(p));
-  links.on("node.log", (p) => engine.nodeLog(p));
-  links.on("node.usage", (p) => engine.nodeUsage(p));
+  links.on("workspace.ready", (p, machineId) => engine.workspaceReady(p, machineId));
+  links.on("workspace.failed", (p, machineId) => engine.workspaceFailed(p, machineId));
+  links.on("workspace.cleaned", (p, machineId) => engine.workspaceCleaned(p, machineId));
+  links.on("node.log", (p, machineId) => engine.nodeLog(p, machineId));
+  links.on("node.usage", (p, machineId) => engine.nodeUsage(p, machineId));
   links.on("node.turns", (p, machineId) => engine.nodeTurns(p, machineId));
-  links.on("node.result", (p) => engine.nodeResult(p));
+  links.on("node.result", (p, machineId) => engine.nodeResult(p, machineId));
   links.on("flow.drafted", (p, machineId) => drafts.drafted(p, machineId));
   // A new Agent process, e.g. right after Pairing: its logins are unknown until checked (POD-5).
   links.onHello((machineId, _hello, { processChanged }) => {
