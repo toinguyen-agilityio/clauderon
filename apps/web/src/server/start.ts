@@ -1,9 +1,10 @@
-import { INPUT_TYPES, attachmentNames, isTextInputType, checkAttachments, checkLinks, checkRunInput, composeInputText, isEntryKind, isMachineReady, queuePositions, runInputTitle, ticketKeys, validateFlow, type InputType, type RunInput } from "@clauderon/core";
+import { INPUT_TYPES, attachmentNames, flowChangedSinceRun, isTextInputType, checkAttachments, checkLinks, checkRunInput, composeInputText, isEntryKind, isMachineReady, queuePositions, runInputTitle, ticketKeys, validateFlow, type InputType, type RunInput } from "@clauderon/core";
 import {
   buildFlowSnapshot,
   getMachineOfMember,
   getRun,
   getTickets,
+  lastRunAtByMember,
   listFlows,
   listProjects,
   loadFlow,
@@ -12,6 +13,7 @@ import {
   sealAttachment,
   startBatch,
 } from "@clauderon/db";
+import { ago, formatTime } from "../components/format";
 import type { AppDeps, Viewer, OrgContext } from "./deps";
 
 // The Start dialog and Batch creation (spec M1 §4.1).
@@ -35,9 +37,30 @@ export async function startableFlows(deps: AppDeps, org: OrgContext) {
     const runnable = graph.nodes.filter((n) => !isEntryKind(kinds.get(n.nodeId)!));
     // A Flow with Human Nodes waits for people at them (spec M3 §2).
     const needsHuman = runnable.some((n) => kinds.get(n.nodeId) === "approve" || kinds.get(n.nodeId) === "grill");
-    ok.push({ id: flow.id, name: flow.name, nodes: runnable.length, needsHuman, inputType: inputType as InputType });
+    ok.push({ id: flow.id, name: flow.name, nodes: runnable.length, needsHuman, inputType: inputType as InputType, updatedAt: flow.updatedAt, updatedByEmail: flow.updatedByEmail });
   }
   return ok;
+}
+
+/**
+ * Marks each Flow the Starter has run and that someone else changed since, so
+ * the Start dialog can warn before a Run (issue #284). The warning links to the
+ * Flow's History.
+ */
+async function withChangedFlags<T extends { id: string; updatedAt: Date; updatedByEmail: string }>(
+  deps: AppDeps,
+  org: OrgContext,
+  viewer: Viewer,
+  flows: readonly T[],
+): Promise<(Omit<T, "updatedAt" | "updatedByEmail"> & { changed?: { by: string; label: string; title: string; historyPath: string } })[]> {
+  const lastRun = await lastRunAtByMember(deps.db, org.id, viewer.id);
+  const now = deps.clock.now();
+  return flows.map(({ updatedAt, updatedByEmail, ...rest }) => {
+    const changed = flowChangedSinceRun({ updatedAtMs: updatedAt.getTime(), lastRunAtMs: lastRun.get(rest.id)?.getTime() ?? null, updatedByViewer: updatedByEmail === viewer.email });
+    return changed
+      ? { ...rest, changed: { by: updatedByEmail, label: ago(updatedAt, now), title: formatTime(updatedAt), historyPath: `/flows/${rest.id}/history` } }
+      : { ...rest };
+  });
 }
 
 async function keysFor(deps: AppDeps, org: OrgContext) {
@@ -61,7 +84,9 @@ async function startingMachineView(deps: AppDeps, org: OrgContext, viewer: Viewe
 /** What the dialog shows: Flows, the Starter's Machine with Slots and Machine Ready, author warnings. */
 export async function startDialog(deps: AppDeps, org: OrgContext, viewer: Viewer, ticketIds: readonly string[]) {
   const [flows, mine, tickets, keyOf] = await Promise.all([
-    startableFlows(deps, org).then((all) => all.filter((f) => f.inputType === "issue")),
+    startableFlows(deps, org)
+      .then((all) => all.filter((f) => f.inputType === "issue"))
+      .then((issue) => withChangedFlags(deps, org, viewer, issue)),
     startingMachineView(deps, org, viewer, ticketIds.length),
     getTickets(deps.db, org.id, ticketIds),
     keysFor(deps, org),
@@ -251,7 +276,12 @@ export async function startFromInput(deps: AppDeps, org: OrgContext, viewer: Vie
 
 /** The Start dialog for picked pull requests: the Flows whose Input is a pull request. */
 export async function pullRequestStartDialog(deps: AppDeps, org: OrgContext, viewer: Viewer, count: number) {
-  const [flows, mine] = await Promise.all([startableFlows(deps, org).then((all) => all.filter((f) => f.inputType === "pull-request")), startingMachineView(deps, org, viewer, count)]);
+  const [flows, mine] = await Promise.all([
+    startableFlows(deps, org)
+      .then((all) => all.filter((f) => f.inputType === "pull-request"))
+      .then((prs) => withChangedFlags(deps, org, viewer, prs)),
+    startingMachineView(deps, org, viewer, count),
+  ]);
   return { flows, ...mine };
 }
 

@@ -65,6 +65,16 @@ function FlowCard({ flow: f }: { flow: FlowRowView }) {
             Locked by Run {f.lock.runId.slice(0, 6)} ({f.lock.state.replaceAll("_", " ")})
           </Link>
         )}
+        {f.changed && (
+          <Link
+            className="pill wait flow-flag"
+            href={`/flows/${f.id}/history`}
+            data-testid="flow-updated"
+            title={`Changed by ${f.updatedBy ?? "someone"} ${f.updatedLabel} — review before you run it`}
+          >
+            Updated
+          </Link>
+        )}
         <span className="faint small">
           {f.nodeCount} Node{f.nodeCount === 1 ? "" : "s"}
           {steps > 0 && steps !== f.nodeCount ? ` in ${steps} steps` : ""}

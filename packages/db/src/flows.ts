@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-
 import { CLAUDE_MODELS, NODE_KINDS, OUTPUT_TYPES, type ClaudeModel, type Flow, type NodeDefinition, type FlowSnapshot, type LibraryNode, type NodeInput, type NodeOutput } from "@clauderon/core";
 import type { Db } from "./client";
 import { recordFlowVersion } from "./flow-history";
-import { flow, flowEdge, flowNode, node, run } from "./schema";
+import { batch, flow, flowEdge, flowNode, node, run } from "./schema";
 
 const isOutputType = (t: string): t is NodeInput["type"] => (OUTPUT_TYPES as readonly string[]).includes(t);
 
@@ -105,6 +105,22 @@ export type FlowListRow = {
 };
 
 /** Every Flow with its number of placed Nodes, for the Flows page (FLW-9). */
+/**
+ * The most recent time each Flow was started by this Member, keyed by flow id
+ * (issue #284). Used to flag a Flow changed since the Member last ran it. A
+ * Batch whose Flow was deleted (null `flowId`) is skipped.
+ */
+export async function lastRunAtByMember(db: Db, orgId: string, memberId: string): Promise<Map<string, Date>> {
+  const rows = await db
+    .select({ flowId: batch.flowId, at: sql<Date>`max(${batch.createdAt})` })
+    .from(batch)
+    .where(and(eq(batch.orgId, orgId), eq(batch.starterMemberId, memberId)))
+    .groupBy(batch.flowId);
+  const map = new Map<string, Date>();
+  for (const r of rows) if (r.flowId) map.set(r.flowId, r.at instanceof Date ? r.at : new Date(r.at as unknown as string));
+  return map;
+}
+
 export async function listFlowRows(db: Db, orgId: string): Promise<FlowListRow[]> {
   return db
     .select({
