@@ -46,6 +46,7 @@ export async function saveTokenAction(_state: TokenState, form: FormData): Promi
   const result = await saveGitHubToken(gitHubAccessDeps(org.id), org, member, String(form.get("token") ?? ""));
   if (result === "not-found") notFound();
   await revalidateOrg("/projects");
+  await revalidateOrg("/tickets");
   return result.ok ? { error: null, saved: result.login } : { error: result.error, saved: null };
 }
 

@@ -2,7 +2,7 @@ import { can } from "@clauderon/core";
 import { getGitHubAccess, removeGitHubAccess, setGitHubAccess, type Db } from "@clauderon/db";
 import type { AppDeps, OrgContext, Viewer } from "./deps";
 import { GitHubError } from "./github";
-import { forgetSyncAttempts } from "./projects";
+import { forgetSyncAttempts, syncAllProjects } from "./projects";
 import { seal, unseal } from "./secret-box";
 
 // Each Organization's GitHub token (PRJ-2, ADR 0010, ADR 0013): only its Owner sets,
@@ -51,8 +51,11 @@ export async function saveGitHubToken(deps: GitHubAccessDeps, org: OrgContext, v
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }
   await setGitHubAccess(deps.db, org.id, viewer.email, { tokenSealed: seal(token, deps.sessionSecret), tokenLast4: token.slice(-4), login }, deps.clock.now());
-  // Projects that failed without a token are read again on the next Tickets visit.
+  // Read every Project again now: a Project that failed under the old token (or none) keeps
+  // showing "Could not read from GitHub" until a read succeeds, which used to wait for a
+  // Tickets visit. A read that still fails here is a real problem with the new token.
   forgetSyncAttempts();
+  await syncAllProjects(deps, org);
   return { ok: true, login };
 }
 

@@ -111,6 +111,8 @@ export default async function ProjectsPage() {
                           <span className="proj-sync">{p.lastSyncedAt ? `Synced ${ago(p.lastSyncedAt, now)}` : "Not synced yet"}</span>
                         )}
                       </div>
+                      {/* The reason in plain view: a phone has no hover for the title. */}
+                      {p.syncError && <p className="proj-sync-why small">{p.syncError}</p>}
                     </div>
 
                     <div className="proj-counts">

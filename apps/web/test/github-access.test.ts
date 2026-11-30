@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { schema, sql, type Db } from "@clauderon/db";
-import { FakeClock, FakeGitHub, createTestDatabase, memberRow, type TestDatabase, orgContext } from "@clauderon/testing";
+import { FakeClock, FakeGitHub, createTestDatabase, memberRow, projectRow, type TestDatabase, orgContext } from "@clauderon/testing";
 import type { OrgContext } from "../src/server/deps";
 import { appGitHubToken, removeGitHubToken, saveGitHubToken, viewGitHubAccess, type GitHubAccessDeps } from "../src/server/github-access";
 import { GitHubError, gitHubApi } from "../src/server/github";
@@ -23,7 +23,7 @@ beforeAll(async () => {
 afterAll(() => test.drop());
 beforeEach(async () => {
   org = await orgContext(db);
-  await db.execute(sql`truncate member, github_access, audit_entry cascade`);
+  await db.execute(sql`truncate member, github_access, audit_entry, project cascade`);
   logins = { [TOKEN]: "acme-bot", "ghp_second0000000000000000000000000wxyz": "acme-bot-2" };
   deps = {
     db,
@@ -66,6 +66,16 @@ describe("The app's GitHub token on the Projects page (PRJ-2, ADR 0010)", () => 
     const audit = await db.select().from(schema.auditEntry);
     expect(audit.map((a) => [a.action, a.detail])).toEqual([["github.token.set", { login: "acme-bot" }]]);
     expect(JSON.stringify(audit)).not.toContain(TOKEN);
+  });
+
+  it("reads every Project again once a token is saved, so an old read failure goes away", async () => {
+    const op = await memberRow(db, "op@example.com");
+    const p = await projectRow(db, "acme", "web", "main", org.id);
+    await db.execute(sql`update project set sync_error = 'GitHub: no token is set.' where id = ${p.id}`);
+    (deps.github as FakeGitHub).addRepository({ owner: "acme", repo: "web", defaultBranch: "main" }).addIssue("acme", "web", { number: 1, title: "First" });
+    expect(await saveGitHubToken(deps, org, op, TOKEN)).toEqual({ ok: true, login: "acme-bot" });
+    expect(await db.select().from(schema.project)).toMatchObject([{ id: p.id, syncError: null }]);
+    expect(await db.select().from(schema.ticket)).toHaveLength(1);
   });
 
   it("replaces the token in place, and removes it", async () => {
