@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { ATTACHMENTS_DIR, MAX_TURNS_PER_MESSAGE, mask, tailLines } from "@clauderon/core";
 import type { Payload } from "@clauderon/protocol";
-import { ClaudeErrorWatch, TurnRecorder, claudeCommand, claudeResult, parseClaudeLine } from "./claude";
+import { CLAUDE_ENV, ClaudeErrorWatch, TurnRecorder, claudeCommand, claudeResult, parseClaudeLine } from "./claude";
 import { errorText, type AgentLink, type Log } from "./link";
 import { runText, type ProcessHandle, type System } from "./system";
 
@@ -254,7 +254,7 @@ export async function runNode(
         errors.stderr(line);
         log("stderr", line);
       });
-      exitCode = await start(claudeCommand({ resumeSessionId: run.resumeSessionId, model: run.model, maxTurns: run.maxTurns }), { ...env, CLAUDERON_PROMPT_FILE: promptFile }, (stream, text) =>
+      exitCode = await start(claudeCommand({ resumeSessionId: run.resumeSessionId, model: run.model, maxTurns: run.maxTurns }), { ...env, ...CLAUDE_ENV, CLAUDERON_PROMPT_FILE: promptFile }, (stream, text) =>
         (stream === "stdout" ? stdout : stderr).push(text),
       );
       stdout.flush();
