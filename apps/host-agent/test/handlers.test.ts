@@ -354,6 +354,8 @@ describe("Agent Nodes (RUN-10, POD-12)", () => {
     const claude = system.execs.find((e) => e.argv[2]?.startsWith("claude "))!;
     expect(claude.argv[2]).toBe(`claude -p --output-format stream-json --verbose --dangerously-skip-permissions --append-system-prompt '${TOKEN_GUIDANCE}' < "$CLAUDERON_PROMPT_FILE"`);
     expect(claude.options.cwd).toBe("/home/ann/.clauderon/runs/run-1");
+    // Without it, Claude Code started by the Agent's service has no Artifact tool.
+    expect(claude.options.env?.CLAUDE_CODE_ENTRYPOINT).toBe("claude-desktop");
 
     expect(link.of("node.usage")).toEqual([{ attemptId: "att-1", inputTokens: 15, outputTokens: 7, cacheCreated: 0, cacheRead: 5 }]);
     expect(link.of("node.result")).toEqual([

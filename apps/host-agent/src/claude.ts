@@ -30,6 +30,14 @@ export type ClaudeOptions = {
   maxTurns?: number;
 };
 
+/**
+ * Added to the environment of an Agent or Grill Node's Claude Code. Claude Code offers its Artifact
+ * tool only when it believes the Claude desktop app started it, and the Agent runs as a background
+ * service, so a Node could not publish an Artifact (the release Flow's landing page). Undocumented:
+ * if a Claude Code release stops honouring it, Nodes simply go without the tool again.
+ */
+export const CLAUDE_ENV = { CLAUDE_CODE_ENTRYPOINT: "claude-desktop" } as const;
+
 const quote = (text: string) => `'${text.replaceAll("'", "")}'`;
 
 /** The shell line that runs Claude Code on the prompt file named by `$CLAUDERON_PROMPT_FILE`. */
