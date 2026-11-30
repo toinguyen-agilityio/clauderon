@@ -9,6 +9,7 @@ import { orgPath, splitOrgPath } from "../org-path";
 // app's pages go to /o/<slug>/… so a tab stays in its Organization.
 
 const OrgSlug = createContext<string | null>(null);
+const ShellSlug = createContext<string | null>(null);
 
 export function OrgProvider({ slug, children }: { slug: string; children: ReactNode }) {
   // Every Organization's pages are rewritten to the same routes, so on a client navigation to
@@ -19,7 +20,18 @@ export function OrgProvider({ slug, children }: { slug: string; children: ReactN
   useEffect(() => {
     if (inAddress !== slug) router.refresh();
   }, [inAddress, slug, router]);
-  return <OrgSlug.Provider value={inAddress}>{children}</OrgSlug.Provider>;
+  return (
+    <ShellSlug.Provider value={slug}>
+      <OrgSlug.Provider value={inAddress}>{children}</OrgSlug.Provider>
+    </ShellSlug.Provider>
+  );
+}
+
+/** The Organization the address moved to while the shell still shows another one; null once they agree. */
+export function useOrgSwitching(): string | null {
+  const shown = useContext(ShellSlug);
+  const inAddress = useContext(OrgSlug);
+  return inAddress !== shown ? inAddress : null;
 }
 
 /** The current Organization's slug, for requests that are not page addresses (an API route's `?org=`). */
