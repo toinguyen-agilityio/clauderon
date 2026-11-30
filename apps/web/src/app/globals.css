@@ -1391,6 +1391,23 @@ a.proj-count:hover span { color: var(--fg); }
 @keyframes tk-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--tone) 50%, transparent); } 50% { box-shadow: 0 0 0 4px transparent; } }
 @media (prefers-reduced-motion: reduce) { .tk-tabs a.running > i { animation: none; } }
 .tk-tabs .n { min-width: 22px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-grid; place-items: center; background: var(--sunk); font-size: 11.5px; font-weight: 600; color: var(--fg2); font-variant-numeric: tabular-nums; }
+/* The Tickets filter menu: a button with what is shown, opening a list of label checkboxes.
+   The menu is fixed to the viewport (placed from the button), so the board's overflow never cuts it. */
+.tk-filter { position: relative; }
+.tk-filter-btn { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+.tk-filter-btn::after { content: ""; flex: none; width: 5px; height: 5px; margin: 0 2px 3px 4px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: 0.7; }
+.tk-filter-btn[aria-busy="true"] { opacity: 0.7; }
+.tk-filter-k { color: var(--fg3); font-weight: 500; }
+.tk-filter-pop { position: fixed; z-index: 30; width: 260px; padding: 6px; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--panel-solid); box-shadow: var(--shadow-lift); }
+.tk-filter-h { display: flex; align-items: center; justify-content: space-between; margin: 6px 8px 4px; font-size: 11.5px; font-weight: 600; color: var(--fg3); text-transform: uppercase; letter-spacing: 0.04em; }
+.tk-filter-clear { border: 0; background: none; padding: 0; color: var(--accent-text); font: inherit; text-transform: none; letter-spacing: 0; cursor: pointer; }
+.tk-filter-labels { max-height: 260px; overflow: auto; }
+.tk-filter-opt { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--r-sm); font-size: 13px; color: var(--fg); cursor: pointer; }
+.tk-filter-opt:hover { background: var(--hover); }
+.tk-filter-opt > i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.tk-filter-opt .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-filter-opt .n { font-size: 12px; color: var(--fg3); font-variant-numeric: tabular-nums; }
+.tk-filter-none { margin: 4px 8px 8px; color: var(--fg3); }
 .tk-tools .seg .n { font-size: 12px; font-weight: 500; color: var(--fg3); font-variant-numeric: tabular-nums; }
 .tk-tools { display: flex; align-items: center; gap: 8px; padding: 8px 0; min-width: 0; }
 .tk-tools .seg a { height: 32px; }
