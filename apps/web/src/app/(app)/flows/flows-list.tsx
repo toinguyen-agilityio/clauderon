@@ -70,7 +70,7 @@ function FlowCard({ flow: f }: { flow: FlowRowView }) {
             className="pill wait flow-flag"
             href={`/flows/${f.id}/history`}
             data-testid="flow-updated"
-            title={`Changed by ${f.updatedBy ?? "someone"} ${f.updatedLabel} — review before you run it`}
+            title="Someone else changed this Flow since you last ran it — review before you run it"
           >
             Updated
           </Link>

@@ -4,21 +4,23 @@
 // unit-tested; the server supplies the times and who last changed the Flow.
 
 export type FlowChangeInput = {
-  /** When the Flow was last changed (ms since epoch). */
-  updatedAtMs: number;
+  /**
+   * When someone other than this Member last changed the Flow (ms since epoch),
+   * or null if no such change exists. "Change" is any Flow version, including a
+   * shared library-Node edit, since each records a Flow version (issue #284).
+   */
+  lastForeignEditAtMs: number | null;
   /** When this Member last started a Run of the Flow, or null if never. */
   lastRunAtMs: number | null;
-  /** The last change was this Member's own, so they already know about it. */
-  updatedByViewer: boolean;
 };
 
 /**
  * True when someone other than the Member changed the Flow after the Member
- * last ran it. False when the Member has never run it (nothing to compare), or
- * made the last change themselves, or nothing changed since their last Run.
+ * last ran it. Looking at the newest foreign change (not only the latest change
+ * overall) means a small self-edit cannot hide an earlier foreign one. False
+ * when the Member has never run it, or no one else has changed it since.
  */
-export function flowChangedSinceRun({ updatedAtMs, lastRunAtMs, updatedByViewer }: FlowChangeInput): boolean {
-  if (updatedByViewer) return false;
-  if (lastRunAtMs === null) return false;
-  return updatedAtMs > lastRunAtMs;
+export function flowChangedSinceRun({ lastForeignEditAtMs, lastRunAtMs }: FlowChangeInput): boolean {
+  if (lastRunAtMs === null || lastForeignEditAtMs === null) return false;
+  return lastForeignEditAtMs > lastRunAtMs;
 }

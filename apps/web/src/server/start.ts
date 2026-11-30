@@ -4,6 +4,7 @@ import {
   getMachineOfMember,
   getRun,
   getTickets,
+  lastForeignFlowEdit,
   lastRunAtByMember,
   listFlows,
   listProjects,
@@ -37,29 +38,28 @@ export async function startableFlows(deps: AppDeps, org: OrgContext) {
     const runnable = graph.nodes.filter((n) => !isEntryKind(kinds.get(n.nodeId)!));
     // A Flow with Human Nodes waits for people at them (spec M3 §2).
     const needsHuman = runnable.some((n) => kinds.get(n.nodeId) === "approve" || kinds.get(n.nodeId) === "grill");
-    ok.push({ id: flow.id, name: flow.name, nodes: runnable.length, needsHuman, inputType: inputType as InputType, updatedAt: flow.updatedAt, updatedByEmail: flow.updatedByEmail });
+    ok.push({ id: flow.id, name: flow.name, nodes: runnable.length, needsHuman, inputType: inputType as InputType });
   }
   return ok;
 }
 
 /**
  * Marks each Flow the Starter has run and that someone else changed since, so
- * the Start dialog can warn before a Run (issue #284). The warning links to the
- * Flow's History.
+ * the Start dialog can warn before a Run (issue #284). The warning names the
+ * foreign editor and links to the Flow's History.
  */
-async function withChangedFlags<T extends { id: string; updatedAt: Date; updatedByEmail: string }>(
+async function withChangedFlags<T extends { id: string }>(
   deps: AppDeps,
   org: OrgContext,
   viewer: Viewer,
   flows: readonly T[],
-): Promise<(Omit<T, "updatedAt" | "updatedByEmail"> & { changed?: { by: string; label: string; title: string; historyPath: string } })[]> {
-  const lastRun = await lastRunAtByMember(deps.db, org.id, viewer.id);
+): Promise<(T & { changed?: { by: string; label: string; title: string; historyPath: string } })[]> {
+  const [lastRun, foreign] = await Promise.all([lastRunAtByMember(deps.db, org.id, viewer.id), lastForeignFlowEdit(deps.db, org.id, viewer.email)]);
   const now = deps.clock.now();
-  return flows.map(({ updatedAt, updatedByEmail, ...rest }) => {
-    const changed = flowChangedSinceRun({ updatedAtMs: updatedAt.getTime(), lastRunAtMs: lastRun.get(rest.id)?.getTime() ?? null, updatedByViewer: updatedByEmail === viewer.email });
-    return changed
-      ? { ...rest, changed: { by: updatedByEmail, label: ago(updatedAt, now), title: formatTime(updatedAt), historyPath: `/flows/${rest.id}/history` } }
-      : { ...rest };
+  return flows.map((f) => {
+    const edit = foreign.get(f.id);
+    const changed = flowChangedSinceRun({ lastForeignEditAtMs: edit?.at.getTime() ?? null, lastRunAtMs: lastRun.get(f.id)?.getTime() ?? null });
+    return changed && edit ? { ...f, changed: { by: edit.actor, label: ago(edit.at, now), title: formatTime(edit.at), historyPath: `/flows/${f.id}/history` } } : { ...f };
   });
 }
 

@@ -1,8 +1,8 @@
-import { and, asc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { CLAUDE_MODELS, NODE_KINDS, OUTPUT_TYPES, type ClaudeModel, type Flow, type NodeDefinition, type FlowSnapshot, type LibraryNode, type NodeInput, type NodeOutput } from "@clauderon/core";
 import type { Db } from "./client";
 import { recordFlowVersion } from "./flow-history";
-import { batch, flow, flowEdge, flowNode, node, run } from "./schema";
+import { batch, flow, flowEdge, flowNode, flowVersion, node, run } from "./schema";
 
 const isOutputType = (t: string): t is NodeInput["type"] => (OUTPUT_TYPES as readonly string[]).includes(t);
 
@@ -118,6 +118,27 @@ export async function lastRunAtByMember(db: Db, orgId: string, memberId: string)
     .groupBy(batch.flowId);
   const map = new Map<string, Date>();
   for (const r of rows) if (r.flowId) map.set(r.flowId, r.at instanceof Date ? r.at : new Date(r.at as unknown as string));
+  return map;
+}
+
+/**
+ * The newest Flow change made by someone other than this Member, per flow id
+ * (issue #284). Reads `flow_version`, so it covers edits to a Flow's placed
+ * Nodes and to a shared library Node (every one records a Flow version). Using
+ * the newest *foreign* change — not the latest change overall — means a small
+ * self-edit cannot hide an earlier foreign one.
+ */
+export async function lastForeignFlowEdit(db: Db, orgId: string, viewerEmail: string): Promise<Map<string, { at: Date; actor: string }>> {
+  const rows = await db
+    .select({ flowId: flowVersion.flowId, at: flowVersion.at, actor: flowVersion.actorEmail })
+    .from(flowVersion)
+    .where(and(or(eq(flowVersion.orgId, orgId), isNull(flowVersion.orgId)), ne(flowVersion.actorEmail, viewerEmail)))
+    .orderBy(desc(flowVersion.at));
+  const map = new Map<string, { at: Date; actor: string }>();
+  for (const r of rows) {
+    if (map.has(r.flowId)) continue; // ordered newest-first, so the first per flow wins
+    map.set(r.flowId, { at: r.at instanceof Date ? r.at : new Date(r.at as unknown as string), actor: r.actor });
+  }
   return map;
 }
 
