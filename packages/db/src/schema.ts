@@ -312,6 +312,8 @@ export const node = pgTable("node", {
   /** Agent and Grill (#218): the Claude model, null for the Member's default, and the turn limit, null for the default. */
   model: text("model"),
   maxTurns: integer("max_turns"),
+  /** Grill (#274): when the Node may finish, null for the default (`all-answered`). */
+  grillExit: text("grill_exit"),
   isSample: boolean("is_sample").notNull().default(false),
   /** Null exactly for a sample Node, which every Organization can use but none can change. */
   orgId: orgId(),

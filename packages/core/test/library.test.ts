@@ -57,3 +57,18 @@ describe("model and turn limit (#218)", () => {
     expect(checkNodeDefinition({ ...agent, kind: "command", command: "npm test", model: "opus", maxTurns: 10 })).not.toHaveProperty("definition.model");
   });
 });
+
+describe("Grill exit criteria (#274)", () => {
+  const grill = { name: "Grill", kind: "grill", instructions: "Ask.", command: null, inputs: [], outputs: [] };
+
+  it("keeps the approval exit on a Grill Node and leaves the default out", () => {
+    expect(checkNodeDefinition({ ...grill, grillExit: "approval" })).toMatchObject({ ok: true, definition: { grillExit: "approval" } });
+    expect(checkNodeDefinition({ ...grill, grillExit: "all-answered" })).not.toHaveProperty("definition.grillExit");
+    expect(checkNodeDefinition({ ...grill, grillExit: "" })).not.toHaveProperty("definition.grillExit");
+  });
+
+  it("refuses an unknown exit and drops it on other kinds", () => {
+    expect(checkNodeDefinition({ ...grill, grillExit: "vibes" })).toMatchObject({ ok: false });
+    expect(checkNodeDefinition({ ...grill, kind: "agent", grillExit: "approval" })).not.toHaveProperty("definition.grillExit");
+  });
+});

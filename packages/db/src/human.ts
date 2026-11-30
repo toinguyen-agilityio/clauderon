@@ -5,6 +5,7 @@ import {
   type FlowSnapshot,
   type GrillAnswers,
   type GrillQuestion,
+  type GrillRound,
   type HumanResponse,
   type TurnsSubject,
 } from "@clauderon/core";
@@ -56,7 +57,8 @@ export async function askHuman(db: Db, input: AskHumanInput): Promise<number | n
   });
 }
 
-export type HumanAction = { decision: "approve" } | { decision: "reject"; feedback: string } | { decision: "answer"; answers: GrillAnswers };
+/** `pending` (#274): question ids the person leaves still open, asked again before the Grill finishes. */
+export type HumanAction = { decision: "approve" } | { decision: "reject"; feedback: string } | { decision: "answer"; answers: GrillAnswers; pending?: string[] };
 
 export type RespondResult =
   | { ok: true; runId: string; machineId: string | null; decision: HumanAction["decision"]; flowNodeId: string }
@@ -131,9 +133,10 @@ export async function respondToHuman(db: Db, orgId: string, requestId: string, a
       }
     } else {
       if (action.decision !== "answer") return { ok: false, reason: "invalid", error: "This Node asks for answers." } as const;
-      const checked = checkAnswers((request.questions ?? []) as GrillQuestion[], action.answers);
+      const checked = checkAnswers((request.questions ?? []) as GrillQuestion[], action.answers, action.pending);
       if (!checked.ok) return { ok: false, reason: "invalid", error: checked.error } as const;
-      response = { decision: "answer", answers: checked.answers };
+      // `pending` only when some are open, so a full answer is stored as before.
+      response = { decision: "answer", answers: checked.answers, ...(checked.pending.length > 0 ? { pending: checked.pending } : {}) };
     }
 
     await tx.update(humanRequest).set({ response, respondedByEmail: actorEmail, respondedAt: now }).where(eq(humanRequest.id, requestId));
@@ -247,4 +250,18 @@ export async function latestAnsweredRound(db: Db, attemptId: string): Promise<Hu
     .orderBy(asc(humanRequest.round));
   const last = rows.at(-1);
   return last?.respondedAt ? last : null;
+}
+
+/** The answered Grill rounds of an Attempt, oldest first, for its exit criteria (#274). */
+export async function grillRoundsOf(db: Db, attemptId: string): Promise<GrillRound[]> {
+  const rows = await db
+    .select()
+    .from(humanRequest)
+    .where(and(eq(humanRequest.attemptId, attemptId), eq(humanRequest.kind, "grill")))
+    .orderBy(asc(humanRequest.round));
+  return rows.flatMap((r) => {
+    const response = r.response as HumanResponse | null;
+    if (!response || !("decision" in response) || response.decision !== "answer") return [];
+    return [{ questions: (r.questions ?? []) as GrillQuestion[], answers: response.answers, pending: response.pending ?? [] }];
+  });
 }

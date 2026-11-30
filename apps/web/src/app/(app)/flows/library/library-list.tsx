@@ -108,6 +108,7 @@ function NodeDialog({ node, onClose }: { node: LibraryNodeView | null; onClose: 
                   outputs: node.outputs,
                   model: node.model ?? "",
                   maxTurns: node.maxTurns === null ? "" : String(node.maxTurns),
+                  grillExit: node.grillExit ?? "",
                 }}
                 usedBy={node.usedBy}
                 onClose={() => ref.current?.close()}

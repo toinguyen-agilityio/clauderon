@@ -104,7 +104,7 @@ A Node that runs a bash command on a Machine; exit code 0 means success.
 _Avoid_: Script step
 
 **Human Node**:
-A Node that pauses the Run until a Member responds: an Approve Node (approve, or reject with feedback; passes its input through) or a Grill Node (Claude asks a batch of questions per round, a Member answers them in one form, and Claude resumes the same session until it produces its Outputs).
+A Node that pauses the Run until a Member responds: an Approve Node (approve, or reject with feedback; passes its input through) or a Grill Node (Claude asks a batch of questions per round, a Member answers them in one form, and Claude resumes the same session until it produces its Outputs and the Node's exit criteria are met: no question left still open, and, for the approval exit, the Member's confirmation).
 _Avoid_: Gate, manual step, approval step
 
 **Flow**:

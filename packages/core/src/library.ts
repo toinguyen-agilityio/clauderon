@@ -1,4 +1,5 @@
 import { NODE_KINDS, OUTPUT_TYPES, isEntryKind, type NodeInput, type NodeKind, type NodeOutput } from "./flow";
+import { DEFAULT_GRILL_EXIT, GRILL_EXITS, type GrillExit } from "./human";
 
 // What a Member may enter for a library Node (spec M2 §4, FLW-1, FLW-9).
 
@@ -31,6 +32,8 @@ export type NodeDefinition = {
   model?: ClaudeModel | null;
   /** Agent and Grill only (#218); null means `DEFAULT_MAX_TURNS`. */
   maxTurns?: number | null;
+  /** Grill only (#274): when the Node may finish; null means `DEFAULT_GRILL_EXIT`. */
+  grillExit?: GrillExit | null;
 };
 
 /** Kinds a Member can create; Input Nodes are samples only, one per Input Type. */
@@ -52,6 +55,7 @@ export function checkNodeDefinition(raw: {
   outputs?: unknown;
   model?: unknown;
   maxTurns?: unknown;
+  grillExit?: unknown;
 }): DefinitionCheck {
   const name = String(raw.name ?? "").trim();
   if (!name) return { ok: false, error: "Give the Node a name." };
@@ -93,6 +97,9 @@ export function checkNodeDefinition(raw: {
     return { ok: false, error: `The turn limit is a whole number from 1 to ${MAX_TURNS_LIMIT}.` };
   }
 
+  const grillExit = raw.grillExit == null || raw.grillExit === "" ? null : String(raw.grillExit);
+  if (grillExit !== null && !(GRILL_EXITS as readonly string[]).includes(grillExit)) return { ok: false, error: "Pick when the Grill may finish." };
+
   const claude = runsClaude(kind);
   return {
     ok: true,
@@ -106,6 +113,8 @@ export function checkNodeDefinition(raw: {
       // Only when set, so Flow and Node files and their comparisons stay as they were.
       ...(claude && model ? { model: model as ClaudeModel } : {}),
       ...(claude && maxTurns ? { maxTurns } : {}),
+      // The default exit is left out, as the default model is.
+      ...(kind === "grill" && grillExit && grillExit !== DEFAULT_GRILL_EXIT ? { grillExit: grillExit as GrillExit } : {}),
     },
   };
 }

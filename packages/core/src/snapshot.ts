@@ -1,4 +1,5 @@
 import type { Flow, FlowEdge, LibraryNode, NodeInput, NodeKind, NodeOutput } from "./flow";
+import type { GrillExit } from "./human";
 import type { ClaudeModel } from "./library";
 
 /** One placement as it was when the Run started, with its library Node inlined. */
@@ -16,6 +17,8 @@ export type SnapshotNode = {
   /** The library Node's model and turn limit (#218); absent in snapshots from before them. */
   model?: ClaudeModel | null;
   maxTurns?: number | null;
+  /** The library Grill Node's exit criteria (#274); absent in snapshots from before them. */
+  grillExit?: GrillExit | null;
   x: number;
   y: number;
 };

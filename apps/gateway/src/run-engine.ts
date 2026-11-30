@@ -6,6 +6,7 @@ import {
   branchName,
   buildAgentPrompt,
   buildGrillAnswerPrompt,
+  canLeaveGrill,
   buildRetryResumePrompt,
   resumableSession,
   checkAgentResult,
@@ -43,6 +44,7 @@ import {
   getRunContext,
   interruptRun,
   latestAnsweredRound,
+  grillRoundsOf,
   markRetryLoginsChecked,
   moveRun,
   runningAttemptIds,
@@ -393,14 +395,15 @@ export class RunEngine {
         return this.failAttempt(ctx, attempt.id, "No Claude session to resume", end);
       }
       const outputs = activeOutputs(node.outputs, node.enabledOptionalOutputs).map((o) => o.name);
-      const answers = (round.response as { answers?: GrillAnswers } | null)?.answers ?? {};
+      const response = round.response as { answers?: GrillAnswers; pending?: string[] } | null;
+      const answers = response?.answers ?? {};
       const turns = round.kind === "turns";
       this.opts.links.send(machineId, "node.run", {
         attemptId: attempt.id,
         runId,
         worktreePath: ctx.run.worktreePath ?? "",
         kind: "agent",
-        prompt: turns ? CONTINUE_PROMPT : buildGrillAnswerPrompt((round.questions ?? []) as GrillQuestion[], answers, outputs),
+        prompt: turns ? CONTINUE_PROMPT : buildGrillAnswerPrompt((round.questions ?? []) as GrillQuestion[], answers, outputs, response?.pending ?? []),
         resumeSessionId: attempt.claudeSessionId,
         // Continue gives the session a few more turns; a Grill round gets the Node's own limit again.
         ...this.claudeOptions(node, turns ? CONTINUE_TURNS : undefined),
@@ -517,8 +520,12 @@ export class RunEngine {
         // Questions instead of Outputs: a new round for a person (spec M3 §2.2).
         const asked = parseGrillQuestions(result.result);
         if (asked && !asked.ok) return this.failAttempt(ctx, attempt.id, asked.reason, end);
-        if (asked?.ok) {
-          const round = await askHuman(this.opts.db, { runId: ctx.run.id, attemptId: attempt.id, kind: "grill", questions: asked.questions, claudeSessionId: end.claudeSessionId, now: this.now() });
+        // Outputs while a question is still open, or before the person approved (`approval` exit):
+        // the Gateway asks those first, so the Grill cannot skip to the next Node early (#274).
+        const exit = asked ? null : canLeaveGrill(await grillRoundsOf(this.opts.db, attempt.id), node.grillExit);
+        const questions = asked?.ok ? asked.questions : exit && !exit.ok ? exit.ask : null;
+        if (questions) {
+          const round = await askHuman(this.opts.db, { runId: ctx.run.id, attemptId: attempt.id, kind: "grill", questions, claudeSessionId: end.claudeSessionId, now: this.now() });
           this.opts.live.runChanged(ctx.run.id);
           if (round !== null) {
             this.opts.live.needsChanged();

@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { CONTINUE_PROMPT, CONTINUE_TURNS, DEFAULT_MAX_TURNS, FEEDBACK_HEADING, RETRY_RESUME_WINDOW_MS, type FlowSnapshot } from "@clauderon/core";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { CONTINUE_PROMPT, CONTINUE_TURNS, DEFAULT_MAX_TURNS, FEEDBACK_HEADING, GRILL_CONFIRM_ID, GRILL_CONFIRM_YES, RETRY_RESUME_WINDOW_MS, type FlowSnapshot } from "@clauderon/core";
 import {
   attemptsOfRun,
   cancelRun,
@@ -257,6 +257,59 @@ describe("Human Nodes on the Gateway (spec M3 §2)", () => {
     expect(rounds.filter((r) => r.kind === "approve").map((r) => r.respondedAt)).toEqual([null]);
     const attempts = await attemptsOfRun(db, runId!);
     expect(attempts.find((a) => a.id === round1.request.attemptId)).toMatchObject({ state: "succeeded", claudeSessionId: "sess-grill" });
+  });
+
+  it("#274: a question left still open is asked again before the Grill can finish", async () => {
+    const { ann, gateway, flush, agent, start } = await setup();
+    scriptPlanAndDeliver(agent, { grillRounds: 1 });
+    const [runId] = await start();
+
+    const round1 = await openRequest(runId!);
+    // An answer left still open does not need text.
+    await respondToHuman(db, await acme(), round1.request.id, ann.email, { decision: "answer", answers: { q1: "" }, pending: ["q1"] }, new Date());
+    await gateway.engine.resume(runId!);
+    await flush();
+
+    // Claude produced its Outputs, but q1 is still open: the Gateway asks it again instead of moving on.
+    const resumed = agent.of("node.run").filter((r) => r.attemptId === round1.request.attemptId);
+    expect(resumed[1]!.prompt).toContain("(Still open");
+    const round2 = await openRequest(runId!);
+    expect(round2.request).toMatchObject({ kind: "grill", round: 2, attemptId: round1.request.attemptId, questions: [{ id: "q1", text: "Question 1?" }] });
+    expect(await nodeStates(runId!)).toMatchObject({ "Grill a plan": "waiting_for_human", "Approve a plan": "queued" });
+
+    await respondToHuman(db, await acme(), round2.request.id, ann.email, { decision: "answer", answers: { q1: "Use the ledger" } }, new Date());
+    await gateway.engine.resume(runId!);
+    await flush();
+    expect(await nodeStates(runId!)).toMatchObject({ "Grill a plan": "succeeded", "Approve a plan": "waiting_for_human" });
+    const rounds = (await humanRequestsOfRun(db, await acme(), runId!)).filter((r) => r.kind === "grill");
+    expect(rounds.map((r) => r.response)).toEqual([
+      { decision: "answer", answers: {}, pending: ["q1"] },
+      { decision: "answer", answers: { q1: "Use the ledger" } },
+    ]);
+  });
+
+  it("#274: the approval exit waits for the person to confirm before the Grill finishes", async () => {
+    // The sample Nodes outlive each test's truncate, so the exit goes back to the default after it.
+    await db.execute(sql`update node set grill_exit = 'approval' where kind = 'grill'`);
+    onTestFinished(() => db.execute(sql`update node set grill_exit = null where kind = 'grill'`).then(() => undefined));
+    const { ann, gateway, flush, agent, start } = await setup();
+    scriptPlanAndDeliver(agent, { grillRounds: 0 });
+    const [runId] = await start();
+
+    // No questions from Claude, but the Grill still asks for the confirmation.
+    const confirm = await openRequest(runId!);
+    expect(confirm.request).toMatchObject({ kind: "grill", round: 1, questions: [{ id: GRILL_CONFIRM_ID }] });
+    await respondToHuman(db, await acme(), confirm.request.id, ann.email, { decision: "answer", answers: { [GRILL_CONFIRM_ID]: "Which totals?" } }, new Date());
+    await gateway.engine.resume(runId!);
+    await flush();
+
+    // Anything but the approval asks again.
+    const again = await openRequest(runId!);
+    expect(again.request).toMatchObject({ round: 2, questions: [{ id: GRILL_CONFIRM_ID }] });
+    await respondToHuman(db, await acme(), again.request.id, ann.email, { decision: "answer", answers: { [GRILL_CONFIRM_ID]: GRILL_CONFIRM_YES } }, new Date());
+    await gateway.engine.resume(runId!);
+    await flush();
+    expect(await nodeStates(runId!)).toMatchObject({ "Grill a plan": "succeeded", "Approve a plan": "waiting_for_human" });
   });
 
   it("an unknown Claude session fails the Grill Attempt with that reason", async () => {

@@ -135,7 +135,7 @@ export async function cloneMyNode(deps: AppDeps, org: OrgContext, viewer: Viewer
   if (!source) return { ok: false, error: "That Node no longer exists." };
   if (!source.isSample) return { ok: false, error: "Only sample Nodes can be cloned." };
   const name = copyName(source.name, rows.map((n) => n.name));
-  const checked = checkNodeDefinition({ name, kind: source.kind, instructions: source.instructions, command: source.command, inputs: source.inputs, outputs: source.outputs, model: source.model, maxTurns: source.maxTurns });
+  const checked = checkNodeDefinition({ name, kind: source.kind, instructions: source.instructions, command: source.command, inputs: source.inputs, outputs: source.outputs, model: source.model, maxTurns: source.maxTurns, grillExit: source.grillExit });
   if (!checked.ok) return checked;
   const created = await createNode(deps.db, org.id, checked.definition, viewer.email, deps.clock.now());
   await recordAudit(deps.db, { orgId: org.id, actorEmail: viewer.email, action: "node.create", subjectType: "node", subjectId: created.id, detail: { name, clonedFrom: nodeId } });

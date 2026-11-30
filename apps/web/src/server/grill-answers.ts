@@ -24,3 +24,14 @@ export function answersFromForm(form: Pick<FormData, "getAll" | "keys">): Record
   }
   return answers;
 }
+
+/** The questions the person marked still open (#274): `pending:<id>` fields, asked again in a later round. */
+export function pendingFromForm(form: Pick<FormData, "keys">): string[] {
+  const ids: string[] = [];
+  for (const key of form.keys()) {
+    const [kind, ...rest] = key.split(":");
+    const id = rest.join(":");
+    if (kind === "pending" && id && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}

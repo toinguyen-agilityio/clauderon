@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OTHER_CHOICE, answersFromForm } from "../src/server/grill-answers";
+import { OTHER_CHOICE, answersFromForm, pendingFromForm } from "../src/server/grill-answers";
 
 const form = (fields: [string, string][]) => {
   const data = new FormData();
@@ -31,5 +31,12 @@ describe("Grill answers from the form", () => {
     expect(answersFromForm(form([["answer:q1", OTHER_CHOICE], ["other:q1", "  "]]))).toEqual({ q1: "" });
     expect(answersFromForm(form([["other:q2", "typed but not picked"]]))).toEqual({ q2: "" });
     expect(answersFromForm(form([["answer:q3", "Yes"], ["other:q3", "ignored"]]))).toEqual({ q3: "Yes" });
+  });
+});
+
+describe("Still open questions from the form (#274)", () => {
+  it("lists each question marked still open once, and none when none is", () => {
+    expect(pendingFromForm(form([["answer:q1", "x"], ["pending:q2", "on"], ["pending:q3", "on"], ["pending:q2", "on"]]))).toEqual(["q2", "q3"]);
+    expect(pendingFromForm(form([["answer:q1", "x"], ["pending:", "on"]]))).toEqual([]);
   });
 });

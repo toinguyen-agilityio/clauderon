@@ -1,4 +1,4 @@
-import { checkNodeDefinition, type NodeInput, type NodeKind, type NodeOutput, type OutputType } from "@clauderon/core";
+import { GRILL_EXIT_LABEL, checkNodeDefinition, type NodeInput, type NodeKind, type NodeOutput, type OutputType } from "@clauderon/core";
 
 // What the Node library page shows and decides, apart from React: filtering the
 // list, the help texts, and why Save or Delete is unavailable. Pure, so it is
@@ -18,6 +18,8 @@ export type LibraryNodeView = {
   /** Agent and Grill (#218): null runs on the Member's default model / the default turn limit. */
   model: string | null;
   maxTurns: number | null;
+  /** Grill (#274): null for the default exit criteria. */
+  grillExit: string | null;
   isSample: boolean;
   usedBy: LibraryUse[];
 };
@@ -34,6 +36,8 @@ export type NodeFormValue = {
   model: string;
   /** Agent and Grill (#218): "" for the default turn limit; text while it is typed. */
   maxTurns: string;
+  /** Grill (#274): "" for the default exit criteria. */
+  grillExit: string;
 };
 
 /** The model choices of an Agent or Grill Node (#218), in the order the form lists them. */
@@ -44,6 +48,12 @@ export const MODEL_CHOICES: readonly { value: string; label: string }[] = [
   { value: "haiku", label: "Haiku: small steps, such as a summary or a PR description" },
 ];
 
+/** When a Grill Node may finish (#274), in the order the form lists them. */
+export const GRILL_EXIT_CHOICES: readonly { value: string; label: string }[] = [
+  { value: "", label: `${GRILL_EXIT_LABEL["all-answered"]}: no question left open (default)` },
+  { value: "approval", label: `${GRILL_EXIT_LABEL.approval}: the person also confirms everything is clear` },
+];
+
 /** The form's value as the server takes it: the model and turn limit only for a Node that runs Claude. */
 export function nodeInput(value: NodeFormValue) {
   const claude = value.kind === "agent" || value.kind === "grill";
@@ -52,6 +62,7 @@ export function nodeInput(value: NodeFormValue) {
     command: value.kind === "command" ? (value.command ?? "") : null,
     model: claude && value.model ? value.model : null,
     maxTurns: claude && value.maxTurns.trim() ? value.maxTurns.trim() : null,
+    grillExit: value.kind === "grill" && value.grillExit ? value.grillExit : null,
   };
 }
 

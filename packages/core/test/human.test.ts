@@ -2,14 +2,20 @@ import { describe, expect, it } from "vitest";
 import {
   FEEDBACK_HEADING,
   buildAgentPrompt,
+  GRILL_CONFIRM_ID,
+  GRILL_CONFIRM_YES,
   buildGrillAnswerPrompt,
+  canLeaveGrill,
   checkAnswers,
+  grillQuestionStatus,
+  unresolvedQuestions,
   extractResultBlock,
   parseGrillQuestions,
   renderRetryContext,
   resultContract,
   retryLogLines,
   WRITING,
+  type GrillRound,
 } from "../src/index";
 
 describe("Grill results (spec M3 §2.2)", () => {
@@ -52,7 +58,7 @@ describe("Grill results (spec M3 §2.2)", () => {
 
   it("requires every answer", () => {
     const questions = [{ id: "q1", text: "A?" }, { id: "q2", text: "B?" }];
-    expect(checkAnswers(questions, { q1: " yes ", q2: "no" })).toEqual({ ok: true, answers: { q1: "yes", q2: "no" } });
+    expect(checkAnswers(questions, { q1: " yes ", q2: "no" })).toEqual({ ok: true, answers: { q1: "yes", q2: "no" }, pending: [] });
     expect(checkAnswers(questions, { q1: "yes", q2: "  " })).toMatchObject({ ok: false });
   });
 
@@ -110,5 +116,65 @@ describe("resultContract: how text Outputs should read", () => {
     expect(contract).toContain("never escape it twice");
     expect(contract.indexOf(WRITING[0]!)).toBeGreaterThan(contract.indexOf("```json"));
     expect(resultContract(["branch"], false)).not.toContain(WRITING[0]);
+  });
+});
+
+describe("Grill question status and exit criteria (#274)", () => {
+  const q1 = { id: "q1", text: "Which endpoint?" };
+  const q2 = { id: "q2", text: "Which rounding?" };
+  const q3 = { id: "q3", text: "Which currency?" };
+
+  it("lets a question be left still open, and still requires the others", () => {
+    expect(checkAnswers([q1, q2], { q1: "", q2: " per line " }, ["q1"])).toEqual({ ok: true, answers: { q2: "per line" }, pending: ["q1"] });
+    expect(checkAnswers([q1, q2], { q1: "", q2: "" }, ["q1"])).toMatchObject({ ok: false });
+    // A still open question keeps what the person wrote so far.
+    expect(checkAnswers([q1], { q1: "maybe /v2" }, ["q1"])).toEqual({ ok: true, answers: { q1: "maybe /v2" }, pending: ["q1"] });
+  });
+
+  it("one question repeats until it is answered", () => {
+    const open = [{ questions: [q1], answers: {}, pending: ["q1"] }];
+    expect(unresolvedQuestions(open)).toEqual([q1]);
+    expect(canLeaveGrill(open)).toEqual({ ok: false, ask: [q1] });
+    const answered = [...open, { questions: [q1], answers: { q1: "/v2" } }];
+    expect(unresolvedQuestions(answered)).toEqual([]);
+    expect(canLeaveGrill(answered)).toEqual({ ok: true });
+  });
+
+  it("several questions repeat only the pending ones, with their latest status", () => {
+    const rounds: GrillRound[] = [
+      { questions: [q1, q2, q3], answers: { q1: "/v2" }, pending: ["q2", "q3"] },
+      { questions: [q2, q3], answers: { q2: "per line" }, pending: ["q3"] },
+    ];
+    expect(grillQuestionStatus(rounds).map((s) => [s.question.id, s.resolved, s.round])).toEqual([
+      ["q1", true, 1],
+      ["q2", true, 2],
+      ["q3", false, 2],
+    ]);
+    expect(canLeaveGrill(rounds)).toEqual({ ok: false, ask: [q3] });
+    expect(canLeaveGrill([...rounds, { questions: [q3], answers: { q3: "EUR" } }])).toEqual({ ok: true });
+  });
+
+  it("the approval exit cannot be left before the person confirms in the latest round", () => {
+    expect(canLeaveGrill([], "approval")).toMatchObject({ ok: false, ask: [{ id: GRILL_CONFIRM_ID }] });
+    const answered = [{ questions: [q1], answers: { q1: "/v2" } }];
+    expect(canLeaveGrill(answered, "approval")).toMatchObject({ ok: false, ask: [{ id: GRILL_CONFIRM_ID }] });
+    // Open questions come before the confirmation.
+    expect(canLeaveGrill([{ questions: [q1], answers: {}, pending: ["q1"] }], "approval")).toEqual({ ok: false, ask: [q1] });
+    const confirm = { id: GRILL_CONFIRM_ID, text: "Clear?" };
+    expect(canLeaveGrill([...answered, { questions: [confirm], answers: { [GRILL_CONFIRM_ID]: "The rounding is unclear" } }], "approval")).toMatchObject({ ok: false });
+    const approved = [...answered, { questions: [confirm], answers: { [GRILL_CONFIRM_ID]: GRILL_CONFIRM_YES } }];
+    expect(canLeaveGrill(approved, "approval")).toEqual({ ok: true });
+    // A later round of Claude's questions needs a new confirmation.
+    expect(canLeaveGrill([...approved, { questions: [q2], answers: { q2: "per line" } }], "approval")).toMatchObject({ ok: false });
+    // The default exit needs no confirmation.
+    expect(canLeaveGrill(answered, null)).toEqual({ ok: true });
+  });
+
+  it("the answer prompt names still open questions so Claude asks them again", () => {
+    const prompt = buildGrillAnswerPrompt([q1, q2], { q2: "per line" }, ["plan"], ["q1"]);
+    expect(prompt).toContain("### Which endpoint?\n\n(Still open");
+    expect(prompt).toContain("### Which rounding?\n\nper line");
+    expect(prompt).toContain("asked again before this Node can finish");
+    expect(buildGrillAnswerPrompt([q2], { q2: "per line" }, ["plan"])).not.toContain("Still open");
   });
 });
