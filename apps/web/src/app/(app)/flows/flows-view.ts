@@ -23,6 +23,8 @@ export type FlowRowView = {
   updatedLabel: string;
   /** The exact time, for a tooltip. */
   updatedTitle: string;
+  /** Someone else changed the Flow since you last ran it (issue #284): the list badges it. */
+  changed: boolean;
   lock: { runId: string; state: string } | null;
 };
 

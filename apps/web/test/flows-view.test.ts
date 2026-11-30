@@ -16,6 +16,7 @@ const flow = (name: string, over: Partial<FlowRowView> = {}): FlowRowView => ({
   updatedLabel: "1 h ago",
   updatedTitle: "2026-11-18 10:00 UTC",
   inputType: "issue",
+  changed: false,
   lock: null,
   ...over,
 });
