@@ -7,11 +7,11 @@ import { outputColor } from "../../../../components/state-pill";
 import { kindIcon } from "../[id]/flow-icons";
 import { KIND_LABEL, NodeView } from "../[id]/flow-node";
 import { deleteNodeAction, saveNodeAction } from "./actions";
-import { INSTRUCTIONS_MAX, KIND_HELP, MODEL_CHOICES, TYPE_HELP, deleteBlocker, nodeInput, retypePort, sameValue, saveBlocker, saveOutcome, type LibraryUse, type NodeFormValue } from "./library-view";
+import { INSTRUCTIONS_MAX, GRILL_EXIT_CHOICES, KIND_HELP, MODEL_CHOICES, TYPE_HELP, deleteBlocker, nodeInput, retypePort, sameValue, saveBlocker, saveOutcome, type LibraryUse, type NodeFormValue } from "./library-view";
 
 export type { NodeFormValue } from "./library-view";
 
-export const EMPTY_NODE: NodeFormValue = { id: null, name: "", kind: "agent", instructions: "", command: null, inputs: [], outputs: [], model: "", maxTurns: "" };
+export const EMPTY_NODE: NodeFormValue = { id: null, name: "", kind: "agent", instructions: "", command: null, inputs: [], outputs: [], model: "", maxTurns: "", grillExit: "" };
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -275,6 +275,27 @@ export function NodeForm({
                 />
                 <span className="hint">At the limit the Run waits for Continue or Stop (1 to {MAX_TURNS_LIMIT}).</span>
               </div>
+            </div>
+          )}
+
+          {value.kind === "grill" && (
+            <div className="field">
+              <label htmlFor={`exit-${value.id ?? "new"}`}>Finishes when</label>
+              <select
+                id={`exit-${value.id ?? "new"}`}
+                className="input"
+                aria-label="Finishes when"
+                value={value.grillExit}
+                disabled={readOnly}
+                onChange={(e) => set({ grillExit: e.target.value })}
+              >
+                {GRILL_EXIT_CHOICES.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+              <span className="hint">A question the person marks still open is asked again; the Grill cannot move on before this is met.</span>
             </div>
           )}
         </div>

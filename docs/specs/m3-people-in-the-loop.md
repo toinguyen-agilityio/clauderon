@@ -31,8 +31,8 @@ Start stops refusing Flows with Human Nodes.
 
 - A Grill Node runs like an Agent Node (M1 §4.3) whose prompt also says it may answer with `questions` instead of `outputs` (M0 §6).
 - Result with `questions`: store them on a new `human_request` (`grill`, round n) with the Claude session id; Attempt and Run go `waiting_for_human`.
-- **Answer:** one Member answers every question in one form (each answer required, free text). The Gateway sends `node.run` again on the **same Attempt** with `resumeSessionId` and a prompt holding the answers; the Attempt and Run return to `running`.
-- Rounds repeat until the result has `outputs`; there is no round limit. Every round, its questions, answers and who answered stay visible on the Run page. Audit: `run.answer`.
+- **Answer:** one Member answers every question in one form (each answer required, free text, unless the Member marks the question **still open**; #274). The Gateway sends `node.run` again on the **same Attempt** with `resumeSessionId` and a prompt holding the answers; the Attempt and Run return to `running`.
+- Rounds repeat until the result has `outputs` and the Node's **exit criteria** are met (#274); there is no round limit. The library Grill Node sets them (`node.grill_exit`): `all-answered` (default) needs every question's latest answer to be resolved, `approval` also needs the Member to confirm "Everything is clear" in the latest round. When Claude returns `outputs` early, the Gateway opens another round itself (the still open questions, or the confirm question `clauderon-confirm`) instead of finishing the Node, and the answer prompt names the questions still open. Every round, its questions, answers and who answered stay visible on the Run page. Audit: `run.answer`.
 - If the session cannot be resumed (Claude reports it unknown), the Attempt fails with that reason.
 
 ## 3. Needs you (RUN-5, MEM-2)

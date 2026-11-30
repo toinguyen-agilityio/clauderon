@@ -324,7 +324,10 @@ function Round({ round }: { round: RoundView }) {
             </div>
             {response && "answers" in response && (
               <div className="ans">
-                <span className="who">{who}</span>
+                <span className="who">
+                  {who}
+                  {response.pending?.includes(q.id) && <span className="tag"> Still open</span>}
+                </span>
                 <MarkdownBody text={response.answers[q.id] ?? ""} />
               </div>
             )}

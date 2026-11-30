@@ -17,6 +17,7 @@ export type LibraryRow = {
   outputs: NodeDefinition["outputs"];
   model: string | null;
   maxTurns: number | null;
+  grillExit: string | null;
   isSample: boolean;
   /** Null for a sample; only the owning Organization changes a Node (ADR 0013). */
   orgId: string | null;
@@ -45,6 +46,7 @@ export async function listLibraryRows(db: Db, orgId: string): Promise<LibraryRow
     outputs: n.outputs as LibraryRow["outputs"],
     model: n.model,
     maxTurns: n.maxTurns,
+    grillExit: n.grillExit,
     isSample: n.isSample,
     orgId: n.orgId,
     updatedByEmail: n.updatedByEmail,
@@ -92,7 +94,7 @@ export async function updateNode(db: Db, orgId: string, nodeId: string, definiti
     // A definition without a model or turn limit sets them back to the defaults (#218).
     await tx
       .update(node)
-      .set({ ...definition, model: definition.model ?? null, maxTurns: definition.maxTurns ?? null, updatedByEmail: actorEmail, updatedAt: now })
+      .set({ ...definition, model: definition.model ?? null, maxTurns: definition.maxTurns ?? null, grillExit: definition.grillExit ?? null, updatedByEmail: actorEmail, updatedAt: now })
       .where(and(eq(node.id, nodeId), eq(node.orgId, orgId)));
     // The edit changes every Flow that uses the Node, so each one gets a version of its own.
     for (const flowId of flowIds) await recordFlowVersion(tx, { flowId, kind: "library-node", actorEmail, now, detail: { nodeId, nodeName: definition.name } });

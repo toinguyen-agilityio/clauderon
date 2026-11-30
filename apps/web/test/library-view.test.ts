@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copyName, deleteBlocker, emptyText, filterNodes, importSummary, groupCounts, groupNodes, kindGroupOf, kindLabel, retypePort, saveBlocker, saveOutcome, sameValue, usageLabel, type NodeFormValue } from "../src/app/(app)/flows/library/library-view";
+import { copyName, deleteBlocker, emptyText, filterNodes, importSummary, groupCounts, groupNodes, kindGroupOf, kindLabel, nodeInput, retypePort, saveBlocker, saveOutcome, sameValue, usageLabel, type NodeFormValue } from "../src/app/(app)/flows/library/library-view";
 
 const node = (name: string, kind: "agent" | "command" | "approve", over: { instructions?: string; command?: string | null } = {}) => ({
   name,
@@ -76,7 +76,7 @@ describe("Node library list (ticket #71)", () => {
 });
 
 describe("Node form (ticket #71)", () => {
-  const form = (over: Partial<NodeFormValue> = {}): NodeFormValue => ({ id: null, name: "Write notes", kind: "agent", instructions: "Write the notes.", command: null, inputs: [], outputs: [], model: "", maxTurns: "", ...over });
+  const form = (over: Partial<NodeFormValue> = {}): NodeFormValue => ({ id: null, name: "Write notes", kind: "agent", instructions: "Write the notes.", command: null, inputs: [], outputs: [], model: "", maxTurns: "", grillExit: "", ...over });
 
   it("says why Save is unavailable, in the server's words", () => {
     expect(saveBlocker(form({ name: "  " }))).toBe("Give the Node a name.");
@@ -157,5 +157,15 @@ describe("import messages (issue #116)", () => {
   it("has an empty-list text with no unset label", () => {
     expect(emptyText("all")).toBe("No Nodes yet.");
     expect(emptyText("agent")).toBe("No Agent Nodes yet.");
+  });
+});
+
+describe("Grill exit criteria in the Node form (#274)", () => {
+  const value: NodeFormValue = { id: null, name: "Grill", kind: "grill", instructions: "Ask.", command: null, inputs: [], outputs: [], model: "", maxTurns: "", grillExit: "approval" };
+
+  it("sends the exit for a Grill Node only, and null for the default", () => {
+    expect(nodeInput(value).grillExit).toBe("approval");
+    expect(nodeInput({ ...value, grillExit: "" }).grillExit).toBeNull();
+    expect(nodeInput({ ...value, kind: "agent" }).grillExit).toBeNull();
   });
 });

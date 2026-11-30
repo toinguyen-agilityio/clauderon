@@ -40,7 +40,7 @@ export type GrillAnswers = Record<string, string>;
 export type HumanResponse =
   | { decision: "approve" }
   | { decision: "reject"; feedback: string }
-  | { decision: "answer"; answers: GrillAnswers }
+  | { decision: "answer"; answers: GrillAnswers; pending?: string[] }
   | { cancelled: true };
 
 /** What a turn-limit request holds in `questions` (#218): the turns the session reached. */
@@ -77,23 +77,121 @@ export function parseGrillQuestions(result: unknown): { ok: true; questions: Gri
   return { ok: true, questions };
 }
 
-/** Every question answered with some text (spec M3 §2.2: each answer required). */
-export function checkAnswers(questions: readonly GrillQuestion[], answers: GrillAnswers): { ok: true; answers: GrillAnswers } | { ok: false; error: string } {
+/**
+ * Every question answered with some text (spec M3 §2.2: each answer required),
+ * except the ones the person marks still open (`pending`, #274): those may be
+ * empty and are asked again before the Grill can finish.
+ */
+export function checkAnswers(
+  questions: readonly GrillQuestion[],
+  answers: GrillAnswers,
+  pending: readonly string[] = [],
+): { ok: true; answers: GrillAnswers; pending: string[] } | { ok: false; error: string } {
   const clean: GrillAnswers = {};
+  const open: string[] = [];
   for (const q of questions) {
     const answer = (answers[q.id] ?? "").trim();
+    if (pending.includes(q.id)) {
+      open.push(q.id);
+      if (answer) clean[q.id] = answer;
+      continue;
+    }
     if (!answer) return { ok: false, error: `Answer every question: “${q.text}” is empty.` };
     clean[q.id] = answer;
   }
-  return { ok: true, answers: clean };
+  return { ok: true, answers: clean, pending: open };
 }
 
-/** The prompt that resumes a Grill session with a round's answers. */
-export function buildGrillAnswerPrompt(questions: readonly GrillQuestion[], answers: GrillAnswers, outputs: readonly string[]): string {
+/** The prompt that resumes a Grill session with a round's answers; still open questions are named as such. */
+export function buildGrillAnswerPrompt(
+  questions: readonly GrillQuestion[],
+  answers: GrillAnswers,
+  outputs: readonly string[],
+  pending: readonly string[] = [],
+): string {
   const sections = ["Here are the answers to your questions."];
-  for (const q of questions) sections.push(`### ${q.text}\n\n${answers[q.id] ?? ""}`);
+  for (const q of questions) {
+    if (q.id === GRILL_CONFIRM_ID) sections.push(`### ${q.text}\n\n${answers[q.id] ?? ""}`);
+    else if (pending.includes(q.id)) sections.push(`### ${q.text}\n\n(Still open: the person will answer it in a later round.${answers[q.id] ? ` So far: ${answers[q.id]}` : ""})`);
+    else sections.push(`### ${q.text}\n\n${answers[q.id] ?? ""}`);
+  }
+  if (pending.length > 0) {
+    sections.push("Questions marked still open are asked again before this Node can finish. Ask them again in your next batch, with anything that would help the person decide.");
+  }
   sections.push(resultContract(outputs, true));
   return `${sections.join("\n\n")}\n`;
+}
+
+/**
+ * When a Grill Node may finish (#274): `all-answered` (the default) once no
+ * question is still open; `approval` also needs the person to confirm that
+ * everything is clear in the latest round.
+ */
+export const GRILL_EXITS = ["all-answered", "approval"] as const;
+export type GrillExit = (typeof GRILL_EXITS)[number];
+export const DEFAULT_GRILL_EXIT: GrillExit = "all-answered";
+export const GRILL_EXIT_LABEL: Record<GrillExit, string> = {
+  "all-answered": "Every question answered",
+  approval: "Answered and approved",
+};
+
+/** The question the Gateway adds for the `approval` exit; its id never clashes with Claude's `q<n>`. */
+export const GRILL_CONFIRM_ID = "clauderon-confirm";
+export const GRILL_CONFIRM_YES = "Everything is clear";
+export const GRILL_CONFIRM_QUESTION: GrillQuestion = {
+  id: GRILL_CONFIRM_ID,
+  text: "Is everything clear now? Approve to let this Node finish, or write what is still unclear.",
+  options: [{ label: GRILL_CONFIRM_YES, recommended: true }],
+};
+
+/** One answered Grill round, oldest first: its questions and the person's response. */
+export type GrillRound = { questions: readonly GrillQuestion[]; answers: GrillAnswers; pending?: readonly string[] };
+
+export type GrillQuestionStatus = { question: GrillQuestion; answer: string | null; resolved: boolean; round: number };
+
+/**
+ * Each question's latest status across the rounds of one Attempt (#274): a
+ * question asked again by id takes its latest answer. The confirm question is
+ * left out; it is a decision, not a question.
+ */
+export function grillQuestionStatus(rounds: readonly GrillRound[]): GrillQuestionStatus[] {
+  const byId = new Map<string, GrillQuestionStatus>();
+  rounds.forEach((r, i) => {
+    for (const q of r.questions) {
+      if (q.id === GRILL_CONFIRM_ID) continue;
+      byId.delete(q.id);
+      const resolved = !(r.pending ?? []).includes(q.id) && Boolean(r.answers[q.id]?.trim());
+      byId.set(q.id, { question: q, answer: r.answers[q.id] ?? null, resolved, round: i + 1 });
+    }
+  });
+  return [...byId.values()];
+}
+
+/** The questions still open after these rounds, in the order they were first asked. */
+export function unresolvedQuestions(rounds: readonly GrillRound[]): GrillQuestion[] {
+  return grillQuestionStatus(rounds)
+    .filter((s) => !s.resolved)
+    .map((s) => s.question);
+}
+
+/** Whether the latest round confirmed that everything is clear. */
+function approved(rounds: readonly GrillRound[]): boolean {
+  const last = rounds.at(-1);
+  if (!last || !last.questions.some((q) => q.id === GRILL_CONFIRM_ID)) return false;
+  return !(last.pending ?? []).includes(GRILL_CONFIRM_ID) && last.answers[GRILL_CONFIRM_ID]?.trim() === GRILL_CONFIRM_YES;
+}
+
+/**
+ * Whether a Grill Node whose Claude session produced its Outputs may finish
+ * (#274). If not, `ask` holds the round to open first: the questions still
+ * open, or the confirm question for the `approval` exit. The Grill cannot skip
+ * to the next Node early.
+ */
+export function canLeaveGrill(rounds: readonly GrillRound[], exit: GrillExit | null | undefined = DEFAULT_GRILL_EXIT): { ok: true } | { ok: false; ask: GrillQuestion[] } {
+  const open = unresolvedQuestions(rounds);
+  if (open.length > 0) return { ok: false, ask: open };
+  if ((exit ?? DEFAULT_GRILL_EXIT) === "approval" && !approved(rounds)) return { ok: false, ask: [GRILL_CONFIRM_QUESTION] };
+  return { ok: true };
 }
 
 /** How text Outputs should read: people see them on the Run page, rendered as Markdown. */

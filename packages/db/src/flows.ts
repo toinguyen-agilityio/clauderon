@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
-import { CLAUDE_MODELS, NODE_KINDS, OUTPUT_TYPES, type ClaudeModel, type Flow, type NodeDefinition, type FlowSnapshot, type LibraryNode, type NodeInput, type NodeOutput } from "@clauderon/core";
+import { CLAUDE_MODELS, GRILL_EXITS, type GrillExit, NODE_KINDS, OUTPUT_TYPES, type ClaudeModel, type Flow, type NodeDefinition, type FlowSnapshot, type LibraryNode, type NodeInput, type NodeOutput } from "@clauderon/core";
 import type { Db } from "./client";
 import { recordFlowVersion } from "./flow-history";
 import { batch, flow, flowEdge, flowNode, flowVersion, node, run } from "./schema";
@@ -63,6 +63,7 @@ export async function buildFlowSnapshot(db: Db, flowId: string): Promise<FlowSna
       enabledOptionalOutputs: placement.enabledOptionalOutputs,
       model: (CLAUDE_MODELS as readonly string[]).includes(n.model ?? "") ? (n.model as ClaudeModel) : null,
       maxTurns: n.maxTurns,
+      grillExit: (GRILL_EXITS as readonly string[]).includes(n.grillExit ?? "") ? (n.grillExit as GrillExit) : null,
       x: placement.x,
       y: placement.y,
     })),
