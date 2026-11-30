@@ -1,9 +1,9 @@
 "use client";
 
 import NextLink from "next/link";
-import { useRouter } from "next/navigation";
-import { createContext, useContext, useMemo, type ComponentProps, type ReactNode } from "react";
-import { orgPath } from "../org-path";
+import { usePathname, useRouter } from "next/navigation";
+import { createContext, useContext, useEffect, useMemo, type ComponentProps, type ReactNode } from "react";
+import { orgPath, splitOrgPath } from "../org-path";
 
 // The current Organization for client components (ADR 0013): links and navigation to the
 // app's pages go to /o/<slug>/… so a tab stays in its Organization.
@@ -11,7 +11,15 @@ import { orgPath } from "../org-path";
 const OrgSlug = createContext<string | null>(null);
 
 export function OrgProvider({ slug, children }: { slug: string; children: ReactNode }) {
-  return <OrgSlug.Provider value={slug}>{children}</OrgSlug.Provider>;
+  // Every Organization's pages are rewritten to the same routes, so on a client navigation to
+  // another Organization the App Router keeps this layout and its old `slug`. Until the shell is
+  // reloaded, links follow the Organization in the address, not the one the shell was rendered for.
+  const router = useRouter();
+  const inAddress = splitOrgPath(usePathname())?.slug ?? slug;
+  useEffect(() => {
+    if (inAddress !== slug) router.refresh();
+  }, [inAddress, slug, router]);
+  return <OrgSlug.Provider value={inAddress}>{children}</OrgSlug.Provider>;
 }
 
 /** The current Organization's slug, for requests that are not page addresses (an API route's `?org=`). */
