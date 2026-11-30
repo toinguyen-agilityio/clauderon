@@ -172,7 +172,7 @@ Priority: **Must** / **Should** / **Could**.
 | ID | Requirement | Priority |
 | --- | --- | --- |
 | TIC-1 | Ticket list per Project: key, title, labels, Ticket status. The key uses the repository name (`ledger-api#412`); when two Projects share a repository name, both show `owner/repo#n`. | Must |
-| TIC-2 | Search by title or key; filter by Project and Ticket status. | Should |
+| TIC-2 | The Tickets page lists open Tickets only. Search by title or key; filter by Project, and by one or more labels the open issues carry (a Ticket with any picked label shows), so a team tracks its own workflow with the labels it already uses. | Should |
 | TIC-3 | Select several Tickets → **Start** (see RUN-1). | Must |
 | TIC-4 | Ticket detail: issue body from GitHub, every Run of the Ticket, links to their pull requests and Artifacts. | Should |
 | TIC-5 | **Sync**, in the background after the Tickets page opens, pulls every open issue of a Project from GitHub, and the current state of every known Ticket (so an issue closed on GitHub shows `Closed`) and of every pull request opened by a Run. Sync never starts a Run. | Must |

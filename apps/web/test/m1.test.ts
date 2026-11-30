@@ -28,7 +28,7 @@ import {
 import { enableRepository, enableableRepositories, removeRepository, syncAllProjects } from "../src/server/projects";
 import { cancelRunAs, parsePullRequestTab, viewPullRequests, viewRun, viewRuns } from "../src/server/runs";
 import { pullRequestStartDialog, startDialog, startFromForm, startFromInput, startFromPullRequests, startRuns } from "../src/server/start";
-import { ticketViewParam, viewTickets } from "../src/server/tickets";
+import { listParam, ticketViewParam, viewTickets } from "../src/server/tickets";
 import { parsePaging } from "../src/components/paging";
 
 let test: TestDatabase;
@@ -511,6 +511,34 @@ describe("Tickets page (TIC-1, TIC-2, TIC-3, TIC-7)", () => {
     expect((await viewTickets(deps, org, { q: "api#9" })).rows.map((r) => r.key)).toEqual(["api#9"]);
     expect((await viewTickets(deps, org, { projectId: fork.id })).rows.map((r) => r.key)).toEqual(["other/web#4"]);
     expect((await viewTickets(deps, org, { status: "Closed" })).rows.map((r) => r.key)).toEqual(["api#9"]);
+  });
+
+  it("filters the Open view by any label and counts the labels of the open Tickets, most used first", async () => {
+    const web = await projectRow(db, "acme", "web");
+    await ticketRow(db, web.id, 1, { labels: ["bug", "doing"] });
+    await ticketRow(db, web.id, 2, { labels: ["doing"] });
+    await ticketRow(db, web.id, 3);
+    await ticketRow(db, web.id, 4, { labels: ["bug"], issueState: "closed" });
+
+    const open = await viewTickets(deps, org, { view: "Open" });
+    // The closed Ticket's label is not counted.
+    expect(open.labelCounts).toEqual([
+      ["doing", 2],
+      ["bug", 1],
+    ]);
+    const numbers = async (filters: Parameters<typeof viewTickets>[2]) => (await viewTickets(deps, org, filters)).rows.map((r) => r.number).sort();
+    expect(await numbers({ view: "Open" })).toEqual([1, 2, 3]);
+    expect(await numbers({ view: "Open", labels: ["doing"] })).toEqual([1, 2]);
+    // Several labels: an open Ticket with any of them, never a closed one.
+    expect(await numbers({ view: "Open", labels: ["bug", "doing"] })).toEqual([1, 2]);
+    // The status still comes from Runs, pull requests and the issue, never from a label.
+    expect(open.rows.every((r) => r.status === "Open")).toBe(true);
+  });
+
+  it("reads the picked labels from the URL", () => {
+    expect(listParam(undefined)).toEqual([]);
+    expect(listParam("bug")).toEqual(["bug"]);
+    expect(listParam(["bug", "", "doing", "bug"])).toEqual(["bug", "doing"]);
   });
 
   it("pages the listed Tickets, clamping a page past the end to the last one", async () => {
