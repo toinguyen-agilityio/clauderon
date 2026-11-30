@@ -1,4 +1,5 @@
-import { SEEDED_BY } from "@clauderon/db";
+import { flowChangedSinceRun } from "@clauderon/core";
+import { lastForeignFlowEdit, lastRunAtByMember, SEEDED_BY } from "@clauderon/db";
 import { ago, formatTime } from "../../../components/format";
 import { flowBuildAvailability, viewFlows, type FlowView } from "../../../server/flows";
 import { viewLibrary } from "../../../server/library";
@@ -14,7 +15,13 @@ export const dynamic = "force-dynamic";
 
 export default async function FlowsPage() {
   const { member, org } = await requireOrg();
-  const [{ samples, flows }, nodes, buildable] = await Promise.all([viewFlows(deps(org.id), org), viewLibrary(deps(org.id), org), flowBuildAvailability(deps(org.id), org, member)]);
+  const [{ samples, flows }, nodes, buildable, lastRun, foreignEdit] = await Promise.all([
+    viewFlows(deps(org.id), org),
+    viewLibrary(deps(org.id), org),
+    flowBuildAvailability(deps(org.id), org, member),
+    lastRunAtByMember(deps(org.id).db, org.id, member.id),
+    lastForeignFlowEdit(deps(org.id).db, org.id, member.email),
+  ]);
   const now = new Date();
   // Only what the list needs, in a shape that can cross to the client (no Dates). Your own Flows come first.
   const row = (f: FlowView): FlowRowView => ({
@@ -30,6 +37,10 @@ export default async function FlowsPage() {
     updatedBy: f.updatedByEmail === SEEDED_BY ? null : (f.updatedByName ?? f.updatedByEmail),
     updatedLabel: ago(f.updatedAt, now),
     updatedTitle: formatTime(f.updatedAt),
+    changed: flowChangedSinceRun({
+      lastForeignEditAtMs: foreignEdit.get(f.id)?.at.getTime() ?? null,
+      lastRunAtMs: lastRun.get(f.id)?.getTime() ?? null,
+    }),
     lock: f.lock ? { runId: f.lock.runId, state: f.lock.state } : null,
   });
   return (

@@ -19,7 +19,7 @@ A Member's place in an Organization, with one Role; a Member can have several.
 _Avoid_: Seat, access
 
 **Role**:
-What a Member may do in one Organization: an **Owner** may do everything, and only Owners change Roles, rename or delete the Organization; an **Admin** invites and removes Members, enables and removes Projects and sets the GitHub token; a **Member** builds Flows and Nodes and starts, answers and cancels Runs. An Organization always has at least one Owner.
+What a Member may do in one Organization: the **Owner** may do everything, and only the Owner changes Roles, sets the GitHub token, renames or deletes the Organization; an **Admin** invites and removes Members and enables and removes Projects; a **Member** builds Flows and Nodes and starts, answers and cancels Runs. An Organization has exactly one Owner: nobody is invited as Owner, and the Owner hands ownership to another Member, becoming an Admin.
 _Avoid_: Permission, admin (for the Operator), group
 
 **Invitation**:
@@ -27,7 +27,7 @@ An Owner's or Admin's offer to an email address to join an Organization with a R
 _Avoid_: Invite link, request
 
 **Operator**:
-Whoever runs the app: holds its configuration and secrets, and can remove any Member's Machine. Operator emails are set in the app's configuration; an Operator with no Organization joins the oldest one as its Owner. Inside an Organization an Operator has only their Role there.
+Whoever runs the app: holds its configuration and secrets, and can remove any Member's Machine. Operator emails are set in the app's configuration; an Operator with no Organization joins the oldest one, as its Owner when it has none, else as an Admin. Inside an Organization an Operator has only their Role there.
 _Avoid_: Admin, superuser, Owner (that is a Role)
 
 **Starter**:
@@ -104,7 +104,7 @@ A Node that runs a bash command on a Machine; exit code 0 means success.
 _Avoid_: Script step
 
 **Human Node**:
-A Node that pauses the Run until a Member responds: an Approve Node (approve, or reject with feedback; passes its input through) or a Grill Node (Claude asks a batch of questions per round, a Member answers them in one form, and Claude resumes the same session until it produces its Outputs).
+A Node that pauses the Run until a Member responds: an Approve Node (approve, or reject with feedback; passes its input through) or a Grill Node (Claude asks a batch of questions per round, a Member answers them in one form, and Claude resumes the same session until it produces its Outputs and the Node's exit criteria are met: no question left still open, and, for the approval exit, the Member's confirmation).
 _Avoid_: Gate, manual step, approval step
 
 **Flow**:

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { notFound } from "next/navigation";
 import type { HumanAction } from "@clauderon/db";
-import { answersFromForm } from "../../../server/grill-answers";
+import { answersFromForm, pendingFromForm } from "../../../server/grill-answers";
 import { respondAs } from "../../../server/runs";
 import { deps, requireOrg, revalidateOrg } from "../../../server/runtime";
 
@@ -11,7 +11,8 @@ export type RespondFormState = { error: string | null; done: boolean };
 
 /**
  * Approve, Reject or Answer (spec M3 §2, §3, MEM-2) from Needs you or the Run
- * page: any Member. Grill answers arrive as `answer:<id>` and `other:<id>` fields.
+ * page: any Member. Grill answers arrive as `answer:<id>` and `other:<id>` fields,
+ * a question left still open as `pending:<id>`.
  */
 export async function respondAction(_state: RespondFormState, form: FormData): Promise<RespondFormState> {
   const { member, org } = await requireOrg();
@@ -21,7 +22,7 @@ export async function respondAction(_state: RespondFormState, form: FormData): P
   let action: HumanAction;
   if (decision === "approve") action = { decision: "approve" };
   else if (decision === "reject") action = { decision: "reject", feedback: String(form.get("feedback") ?? "") };
-  else if (decision === "answer") action = { decision: "answer", answers: answersFromForm(form) };
+  else if (decision === "answer") action = { decision: "answer", answers: answersFromForm(form), pending: pendingFromForm(form) };
   else return { error: "Pick Approve, Reject or Answer.", done: false };
 
   const result = await respondAs(deps(org.id), org, member, requestId, action);

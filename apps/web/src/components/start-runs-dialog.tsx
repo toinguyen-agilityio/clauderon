@@ -10,7 +10,8 @@ type Machine = Awaited<ReturnType<typeof pullRequestStartDialog>>["machine"];
 
 /** What the dialog shows; each source (Tickets, pull requests) maps its own data onto it. */
 export type StartRunsData = {
-  flows: { id: string; name: string; nodes: number; needsHuman: boolean }[];
+  /** `changed` is set when someone else altered the Flow since the Starter last ran it (issue #284). */
+  flows: { id: string; name: string; nodes: number; needsHuman: boolean; changed?: { by: string; label: string; title: string; historyPath: string } }[];
   machine: Machine;
   positions: number[];
   items: { id: string; key: string; title: string; warning?: { label: string; title: string } }[];
@@ -110,6 +111,7 @@ export function StartRunsDialog({
                       <input type="radio" name="flow" checked={flowId === f.id} onChange={() => setFlowId(f.id)} />
                       <div className="grow">
                         <b>{f.name}</b>
+                        {f.changed && <span className="pill wait plain" style={{ marginLeft: 6 }}>Updated</span>}
                         <div className="faint small">
                           {f.nodes} Nodes{f.needsHuman ? " · waits for people at its Human Nodes" : ""}
                         </div>
@@ -118,6 +120,20 @@ export function StartRunsDialog({
                   ))}
                 </div>
               )}
+              {(() => {
+                const picked = dialog.flows.find((f) => f.id === flowId);
+                if (!picked?.changed) return null;
+                return (
+                  <div className="banner wait" data-testid="flow-changed" style={{ marginTop: 8 }}>
+                    <div className="grow small">
+                      <b>Changed by {picked.changed.by}</b> <span title={picked.changed.title}>{picked.changed.label}</span> since you last ran it. Review before you run it on your Machine.
+                    </div>
+                    <Link className="btn sm" href={picked.changed.historyPath}>
+                      Review changes
+                    </Link>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="field">

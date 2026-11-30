@@ -32,8 +32,9 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
   const labels = listParam(search.label);
   // Render from the database; TicketsSync pulls GitHub afterwards (at most once a minute per Project).
   const paging = parsePaging(search);
-  const [{ projects, all, labelCounts, rows, listed, page }, machine] = await Promise.all([
-    viewTickets(deps(org.id), org, { projectId: search.project, q: search.q, view: "Open", labels }, paging, parseSort(search, TICKET_SORTS)),
+  // One Project at a time: the one in the URL, else the first one added.
+  const [{ projects, projectId, all, labelCounts, rows, listed, page }, machine] = await Promise.all([
+    viewTickets(deps(org.id), org, { projectId: search.project, q: search.q, view: "Open", labels, oneProject: true }, paging, parseSort(search, TICKET_SORTS)),
     getMachineOfMember(deps(org.id).db, member.id),
   ]);
   const href = (change: Search) => {
@@ -97,11 +98,8 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
           <section className="tk-board" aria-label="Tickets">
             <div className="tk-toolbar">
               <nav className="tk-tabs" aria-label="Project">
-                <FilterLink href={href({ project: undefined })} className={!search.project ? "on" : ""} current={!search.project}>
-                  All projects <span className="n">{open.length}</span>
-                </FilterLink>
                 {projects.map((p) => (
-                  <FilterLink key={p.id} href={href({ project: p.id })} className={search.project === p.id ? "on" : ""} current={search.project === p.id}>
+                  <FilterLink key={p.id} href={href({ project: p.id })} className={projectId === p.id ? "on" : ""} current={projectId === p.id}>
                     <i aria-hidden style={{ background: tagColor(p.repo) }} />
                   {p.repo} <span className="n">{perProject(p.id)}</span>
                   </FilterLink>

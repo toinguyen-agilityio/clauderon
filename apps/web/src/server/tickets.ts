@@ -12,7 +12,17 @@ export type TicketFilters = {
   labels?: readonly string[];
   /** Open: every Ticket whose issue is open, any Status; Closed: closed on GitHub. */
   view?: TicketView;
+  /**
+   * Always one Project, as on the Tickets page: `projectId` when it names one of the
+   * Organization's Projects, else the first one added.
+   */
+  oneProject?: boolean;
 };
+
+/** The Project the Tickets page shows: the one asked for when it exists, else the first one added. */
+export function pickProject<P extends { id: string; createdAt: Date }>(projects: readonly P[], requested?: string): P | null {
+  return projects.find((p) => p.id === requested) ?? [...projects].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())[0] ?? null;
+}
 
 export type TicketRow = {
   id: string;
@@ -88,7 +98,8 @@ export async function viewTickets(deps: AppDeps, org: OrgContext, filters: Ticke
   });
 
   // One read serves the whole page: `all` has every Ticket (for the per-Project counts), the rest is filtered.
-  const inProject = filters.projectId ? rows.filter((r) => r.projectId === filters.projectId) : rows;
+  const projectId = filters.oneProject ? pickProject(projects, filters.projectId)?.id : filters.projectId;
+  const inProject = projectId ? rows.filter((r) => r.projectId === projectId) : rows;
   // Counts for the status chips: every Ticket the search matches, any status.
   const matching = inProject.filter((r) => !q || r.title.toLowerCase().includes(q) || r.key.toLowerCase().includes(q));
   const counts: Record<string, number> = {};
@@ -108,5 +119,5 @@ export async function viewTickets(deps: AppDeps, org: OrgContext, filters: Ticke
   const listed = sortRows(matching.filter(keep), sort, ticketSortKeys);
   // Without paging (tests, callers that need them all), every listed Ticket.
   const shown = paging ? pageOf(listed, paging) : { rows: listed, page: 1, total: listed.length };
-  return { projects, all: rows, counts, views, labelCounts, total: matching.length, listed: shown.total, page: shown.page, rows: shown.rows };
+  return { projects, projectId: projectId ?? null, all: rows, counts, views, labelCounts, total: matching.length, listed: shown.total, page: shown.page, rows: shown.rows };
 }

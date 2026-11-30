@@ -73,6 +73,10 @@ export function TicketSearch({ keep, q }: { keep: string; q?: string }) {
 
 type LabelChoice = { name: string; n: number; color: string };
 
+/** Matches `.tk-filter-pop` in globals.css. */
+const MENU_WIDTH = 260;
+const MENU_GAP = 8;
+
 /**
  * A dropdown with a checkbox per label on the open Tickets: the table keeps
  * the Tickets with any picked label, or every open Ticket when none is picked.
@@ -83,7 +87,7 @@ export function TicketFilterMenu({ keep, labels, labelChoices }: { keep: string;
   const [open, setOpen] = useState(false);
   // The menu is fixed to the viewport under the button: the Tickets board clips its overflow,
   // so a menu inside it would be cut off when the table is short.
-  const [at, setAt] = useState<{ top: number; right: number } | null>(null);
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -91,7 +95,12 @@ export function TicketFilterMenu({ keep, labels, labelChoices }: { keep: string;
     if (!open) return;
     const place = () => {
       const r = button.current?.getBoundingClientRect();
-      if (r) setAt({ top: r.bottom + 6, right: window.innerWidth - r.right });
+      if (!r) return;
+      // Line the menu up with the button's right edge, but keep it inside the viewport:
+      // on a phone the button sits at the left, so right-aligning pushed the menu off screen.
+      const width = Math.min(MENU_WIDTH, window.innerWidth - 2 * MENU_GAP);
+      const left = Math.min(Math.max(MENU_GAP, r.right - width), window.innerWidth - width - MENU_GAP);
+      setAt({ top: r.bottom + 6, left });
     };
     place();
     const outside = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
@@ -133,7 +142,7 @@ export function TicketFilterMenu({ keep, labels, labelChoices }: { keep: string;
         <span className="tk-filter-k">Show</span> {summary}
       </button>
       {open && at && (
-        <div className="tk-filter-pop" role="group" aria-label="Filter Tickets by label" style={{ top: at.top, right: at.right }}>
+        <div className="tk-filter-pop" role="group" aria-label="Filter Tickets by label" style={{ top: at.top, left: at.left }}>
           <p className="tk-filter-h">
             Labels
             {labels.length > 0 && (

@@ -40,12 +40,13 @@ export async function enableAction(_state: EnableState, form: FormData): Promise
   return { error: result.ok ? null : ENABLE_ERRORS[result.reason] };
 }
 
-/** Sets or replaces the Organization's GitHub token (Owners and Admins, ADR 0010, ADR 0013). */
+/** Sets or replaces the Organization's GitHub token (the Owner only, ADR 0010, ADR 0013). */
 export async function saveTokenAction(_state: TokenState, form: FormData): Promise<TokenState> {
   const { member, org } = await requireOrg();
   const result = await saveGitHubToken(gitHubAccessDeps(org.id), org, member, String(form.get("token") ?? ""));
   if (result === "not-found") notFound();
   await revalidateOrg("/projects");
+  await revalidateOrg("/tickets");
   return result.ok ? { error: null, saved: result.login } : { error: result.error, saved: null };
 }
 

@@ -13,7 +13,7 @@ export default async function SettingsPage() {
       <div className="page-head">
         <div>
           <h1>{org.name} settings</h1>
-          <p className="sub">Only Owners can rename or delete the organization.</p>
+          <p className="sub">Only the Owner can rename or delete the organization.</p>
         </div>
       </div>
 

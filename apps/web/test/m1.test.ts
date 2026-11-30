@@ -28,7 +28,7 @@ import {
 import { enableRepository, enableableRepositories, removeRepository, syncAllProjects } from "../src/server/projects";
 import { cancelRunAs, parsePullRequestTab, viewPullRequests, viewRun, viewRuns } from "../src/server/runs";
 import { pullRequestStartDialog, startDialog, startFromForm, startFromInput, startFromPullRequests, startRuns } from "../src/server/start";
-import { listParam, ticketViewParam, viewTickets } from "../src/server/tickets";
+import { listParam, pickProject, ticketViewParam, viewTickets } from "../src/server/tickets";
 import { parsePaging } from "../src/components/paging";
 
 let test: TestDatabase;
@@ -497,6 +497,25 @@ describe("Pull requests page", () => {
 });
 
 describe("Tickets page (TIC-1, TIC-2, TIC-3, TIC-7)", () => {
+  it("shows one Project: the one asked for, else the first one added, with only its open Tickets", async () => {
+    const zed = await projectRow(db, "acme", "zed");
+    const api = await projectRow(db, "acme", "api");
+    await ticketRow(db, zed.id, 1, { title: "First added" });
+    await ticketRow(db, zed.id, 2, { title: "Done", issueState: "closed" });
+    await ticketRow(db, api.id, 7, { title: "Added later" });
+
+    const first = await viewTickets(deps, org, { view: "Open", oneProject: true });
+    expect(first.projectId).toBe(zed.id);
+    expect(first.rows.map((r) => r.number)).toEqual([1]);
+    expect((await viewTickets(deps, org, { view: "Open", oneProject: true, projectId: api.id })).rows.map((r) => r.number)).toEqual([7]);
+    // An unknown or another Organization's id falls back to the first one added.
+    expect((await viewTickets(deps, org, { view: "Open", oneProject: true, projectId: "nope" })).projectId).toBe(zed.id);
+  });
+
+  it("picks no Project when there is none", () => {
+    expect(pickProject([], "x")).toBeNull();
+  });
+
   it("T1-8: two Projects with the same repository name show owner/repo#n keys; search and filters work", async () => {
     const web = await projectRow(db, "acme", "web");
     const fork = await projectRow(db, "other", "web");

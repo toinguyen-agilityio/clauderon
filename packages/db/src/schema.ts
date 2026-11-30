@@ -81,7 +81,14 @@ export const membership = pgTable(
     role: orgRole("role").notNull(),
     createdAt: createdAt(),
   },
-  (t) => [primaryKey({ columns: [t.orgId, t.memberId] }), index("membership_member_idx").on(t.memberId)],
+  (t) => [
+    primaryKey({ columns: [t.orgId, t.memberId] }),
+    index("membership_member_idx").on(t.memberId),
+    // Exactly one Owner per Organization: ownership moves only by the Owner handing it over.
+    uniqueIndex("membership_one_owner_idx")
+      .on(t.orgId)
+      .where(sql`${t.role} = 'owner'`),
+  ],
 );
 
 /** An invitation to join an Organization by email; only the token's SHA-256 is kept. */
@@ -305,6 +312,8 @@ export const node = pgTable("node", {
   /** Agent and Grill (#218): the Claude model, null for the Member's default, and the turn limit, null for the default. */
   model: text("model"),
   maxTurns: integer("max_turns"),
+  /** Grill (#274): when the Node may finish, null for the default (`all-answered`). */
+  grillExit: text("grill_exit"),
   isSample: boolean("is_sample").notNull().default(false),
   /** Null exactly for a sample Node, which every Organization can use but none can change. */
   orgId: orgId(),

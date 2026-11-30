@@ -38,6 +38,11 @@ describe("Roles in an Organization", () => {
     expect(await enableRepository(deps, as(await orgContext(db), "admin"), ann, repo)).toMatchObject({ ok: true });
   });
 
+  it("refuses an Admin setting the GitHub token: only the Owner does", async () => {
+    const ann = await memberRow(db, "ann@example.com");
+    expect(await saveGitHubToken(tokenDeps(), as(await orgContext(db), "admin"), ann, "ghp_x")).toBe("not-found");
+  });
+
   it("refuses a Member enabling a Project or setting the GitHub token", async () => {
     const bob = await memberRow(db, "bob@example.com");
     const org = as(await orgContext(db), "member");

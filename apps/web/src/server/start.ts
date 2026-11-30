@@ -1,9 +1,11 @@
-import { INPUT_TYPES, attachmentNames, isTextInputType, checkAttachments, checkLinks, checkRunInput, composeInputText, isEntryKind, isMachineReady, queuePositions, runInputTitle, ticketKeys, validateFlow, type InputType, type RunInput } from "@clauderon/core";
+import { INPUT_TYPES, attachmentNames, flowChangedSinceRun, isTextInputType, checkAttachments, checkLinks, checkRunInput, composeInputText, isEntryKind, isMachineReady, queuePositions, runInputTitle, ticketKeys, validateFlow, type InputType, type RunInput } from "@clauderon/core";
 import {
   buildFlowSnapshot,
   getMachineOfMember,
   getRun,
   getTickets,
+  lastForeignFlowEdit,
+  lastRunAtByMember,
   listFlows,
   listProjects,
   loadFlow,
@@ -12,6 +14,7 @@ import {
   sealAttachment,
   startBatch,
 } from "@clauderon/db";
+import { ago, formatTime } from "../components/format";
 import type { AppDeps, Viewer, OrgContext } from "./deps";
 
 // The Start dialog and Batch creation (spec M1 §4.1).
@@ -40,6 +43,26 @@ export async function startableFlows(deps: AppDeps, org: OrgContext) {
   return ok;
 }
 
+/**
+ * Marks each Flow the Starter has run and that someone else changed since, so
+ * the Start dialog can warn before a Run (issue #284). The warning names the
+ * foreign editor and links to the Flow's History.
+ */
+async function withChangedFlags<T extends { id: string }>(
+  deps: AppDeps,
+  org: OrgContext,
+  viewer: Viewer,
+  flows: readonly T[],
+): Promise<(T & { changed?: { by: string; label: string; title: string; historyPath: string } })[]> {
+  const [lastRun, foreign] = await Promise.all([lastRunAtByMember(deps.db, org.id, viewer.id), lastForeignFlowEdit(deps.db, org.id, viewer.email)]);
+  const now = deps.clock.now();
+  return flows.map((f) => {
+    const edit = foreign.get(f.id);
+    const changed = flowChangedSinceRun({ lastForeignEditAtMs: edit?.at.getTime() ?? null, lastRunAtMs: lastRun.get(f.id)?.getTime() ?? null });
+    return changed && edit ? { ...f, changed: { by: edit.actor, label: ago(edit.at, now), title: formatTime(edit.at), historyPath: `/flows/${f.id}/history` } } : { ...f };
+  });
+}
+
 async function keysFor(deps: AppDeps, org: OrgContext) {
   return ticketKeys(await listProjects(deps.db, org.id));
 }
@@ -61,7 +84,9 @@ async function startingMachineView(deps: AppDeps, org: OrgContext, viewer: Viewe
 /** What the dialog shows: Flows, the Starter's Machine with Slots and Machine Ready, author warnings. */
 export async function startDialog(deps: AppDeps, org: OrgContext, viewer: Viewer, ticketIds: readonly string[]) {
   const [flows, mine, tickets, keyOf] = await Promise.all([
-    startableFlows(deps, org).then((all) => all.filter((f) => f.inputType === "issue")),
+    startableFlows(deps, org)
+      .then((all) => all.filter((f) => f.inputType === "issue"))
+      .then((issue) => withChangedFlags(deps, org, viewer, issue)),
     startingMachineView(deps, org, viewer, ticketIds.length),
     getTickets(deps.db, org.id, ticketIds),
     keysFor(deps, org),
@@ -251,7 +276,12 @@ export async function startFromInput(deps: AppDeps, org: OrgContext, viewer: Vie
 
 /** The Start dialog for picked pull requests: the Flows whose Input is a pull request. */
 export async function pullRequestStartDialog(deps: AppDeps, org: OrgContext, viewer: Viewer, count: number) {
-  const [flows, mine] = await Promise.all([startableFlows(deps, org).then((all) => all.filter((f) => f.inputType === "pull-request")), startingMachineView(deps, org, viewer, count)]);
+  const [flows, mine] = await Promise.all([
+    startableFlows(deps, org)
+      .then((all) => all.filter((f) => f.inputType === "pull-request"))
+      .then((prs) => withChangedFlags(deps, org, viewer, prs)),
+    startingMachineView(deps, org, viewer, count),
+  ]);
   return { flows, ...mine };
 }
 

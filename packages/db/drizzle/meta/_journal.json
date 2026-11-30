@@ -183,6 +183,20 @@
       "when": 1795939288407,
       "tag": "0025_allowlist_to_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796023387103,
+      "tag": "0026_one_owner_per_org",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796026062321,
+      "tag": "0027_node_grill_exit",
+      "breakpoints": true
     }
   ]
 }

@@ -21,6 +21,7 @@ export default async function LibraryPage() {
     outputs: n.outputs,
     model: n.model,
     maxTurns: n.maxTurns,
+    grillExit: n.grillExit,
     isSample: n.isSample,
     usedBy: n.usedBy.map((u) => ({ flowId: u.flowId, name: u.name, locked: u.lock !== null })),
   }));

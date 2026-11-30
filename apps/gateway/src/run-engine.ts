@@ -6,6 +6,7 @@ import {
   branchName,
   buildAgentPrompt,
   buildGrillAnswerPrompt,
+  canLeaveGrill,
   buildRetryResumePrompt,
   resumableSession,
   checkAgentResult,
@@ -38,10 +39,12 @@ import {
   createAttempt,
   finishAttempt,
   getAttempt,
+  getRun,
   getMachine,
   getRunContext,
   interruptRun,
   latestAnsweredRound,
+  grillRoundsOf,
   markRetryLoginsChecked,
   moveRun,
   runningAttemptIds,
@@ -189,8 +192,9 @@ export class RunEngine {
     });
   }
 
-  workspaceReady({ runId, worktreePath, attachments: delivered }: Payload<"workspace.ready">): Promise<void> {
+  workspaceReady({ runId, worktreePath, attachments: delivered }: Payload<"workspace.ready">, machineId: string): Promise<void> {
     return this.serial(async () => {
+      if (!(await this.runOnMachine(runId, machineId, "workspace.ready"))) return;
       const waiting = (await attachmentsOfRun(this.opts.db, runId)).filter((a) => !a.delivered).length;
       if (waiting > 0) {
         if (delivered !== waiting) {
@@ -208,15 +212,36 @@ export class RunEngine {
   }
 
   /** The Agent removed a Run's worktree (RUN-14): nothing is left to clean up. */
-  workspaceCleaned({ runId }: Payload<"workspace.cleaned">): Promise<void> {
+  workspaceCleaned({ runId }: Payload<"workspace.cleaned">, machineId: string): Promise<void> {
     return this.serial(async () => {
+      if (!(await this.runOnMachine(runId, machineId, "workspace.cleaned"))) return;
       const ctx = await getRunContext(this.opts.db, runId);
       if (ctx && (ctx.run.state === "succeeded" || ctx.run.state === "cancelled")) await updateRun(this.opts.db, runId, { worktreePath: null });
     });
   }
 
-  workspaceFailed({ runId, error }: Payload<"workspace.failed">): Promise<void> {
-    return this.serial(() => this.fail(runId, `Workspace: ${this.hide(error)}`));
+  workspaceFailed({ runId, error }: Payload<"workspace.failed">, machineId: string): Promise<void> {
+    return this.serial(async () => {
+      if (await this.runOnMachine(runId, machineId, "workspace.failed")) await this.fail(runId, `Workspace: ${this.hide(error)}`);
+    });
+  }
+
+  /**
+   * Whether a Run is on the Machine that sent a message about it (#282). A Machine may
+   * only report on its own Runs; an unknown Run is ignored quietly, as a late message is.
+   */
+  private async runOnMachine(runId: string, machineId: string, type: string): Promise<boolean> {
+    const found = await getRun(this.opts.db, runId);
+    if (!found) return false;
+    if (found.machineId === machineId) return true;
+    this.log(`machine ${machineId} sent ${type} for a Run on another Machine`);
+    return false;
+  }
+
+  /** The Attempt, when its Run is on the Machine that sent a message about it (#282). */
+  private async attemptOnMachine(attemptId: string, machineId: string, type: string) {
+    const found = await getAttempt(this.opts.db, attemptId);
+    return found && (await this.runOnMachine(found.runId, machineId, type)) ? found : null;
   }
 
   /**
@@ -370,14 +395,15 @@ export class RunEngine {
         return this.failAttempt(ctx, attempt.id, "No Claude session to resume", end);
       }
       const outputs = activeOutputs(node.outputs, node.enabledOptionalOutputs).map((o) => o.name);
-      const answers = (round.response as { answers?: GrillAnswers } | null)?.answers ?? {};
+      const response = round.response as { answers?: GrillAnswers; pending?: string[] } | null;
+      const answers = response?.answers ?? {};
       const turns = round.kind === "turns";
       this.opts.links.send(machineId, "node.run", {
         attemptId: attempt.id,
         runId,
         worktreePath: ctx.run.worktreePath ?? "",
         kind: "agent",
-        prompt: turns ? CONTINUE_PROMPT : buildGrillAnswerPrompt((round.questions ?? []) as GrillQuestion[], answers, outputs),
+        prompt: turns ? CONTINUE_PROMPT : buildGrillAnswerPrompt((round.questions ?? []) as GrillQuestion[], answers, outputs, response?.pending ?? []),
         resumeSessionId: attempt.claudeSessionId,
         // Continue gives the session a few more turns; a Grill round gets the Node's own limit again.
         ...this.claudeOptions(node, turns ? CONTINUE_TURNS : undefined),
@@ -420,14 +446,15 @@ export class RunEngine {
   }
 
   /** A log line: masked again with the app's secrets, stored, then streamed (NFR-1, NFR-5). */
-  async nodeLog(line: Payload<"node.log">): Promise<void> {
+  async nodeLog(line: Payload<"node.log">, machineId: string): Promise<void> {
+    if (!(await this.attemptOnMachine(line.attemptId, machineId, "node.log"))) return;
     const text = this.hide(line.text);
-    if (!(await getAttempt(this.opts.db, line.attemptId))) return;
     await appendLogChunk(this.opts.db, { attemptId: line.attemptId, seq: line.seq, stream: line.stream, text, at: this.now() });
     this.opts.live.log({ attemptId: line.attemptId, seq: line.seq, stream: line.stream, text });
   }
 
-  async nodeUsage(usage: Payload<"node.usage">): Promise<void> {
+  async nodeUsage(usage: Payload<"node.usage">, machineId: string): Promise<void> {
+    if (!(await this.attemptOnMachine(usage.attemptId, machineId, "node.usage"))) return;
     await setAttemptUsage(this.opts.db, usage.attemptId, {
       inputTokens: usage.inputTokens,
       outputTokens: usage.outputTokens,
@@ -447,9 +474,9 @@ export class RunEngine {
   }
 
   /** Stores the Outputs and moves on, or fails the Attempt and the Run with its reason. */
-  nodeResult(result: Payload<"node.result">): Promise<void> {
+  nodeResult(result: Payload<"node.result">, machineId: string): Promise<void> {
     return this.serial(async () => {
-      const attempt = await getAttempt(this.opts.db, result.attemptId);
+      const attempt = await this.attemptOnMachine(result.attemptId, machineId, "node.result");
       if (!attempt || attempt.state !== "running") return;
       const ctx = await getRunContext(this.opts.db, attempt.runId);
       const node = ctx?.snapshot.nodes.find((n) => n.id === attempt.flowNodeId);
@@ -493,8 +520,12 @@ export class RunEngine {
         // Questions instead of Outputs: a new round for a person (spec M3 §2.2).
         const asked = parseGrillQuestions(result.result);
         if (asked && !asked.ok) return this.failAttempt(ctx, attempt.id, asked.reason, end);
-        if (asked?.ok) {
-          const round = await askHuman(this.opts.db, { runId: ctx.run.id, attemptId: attempt.id, kind: "grill", questions: asked.questions, claudeSessionId: end.claudeSessionId, now: this.now() });
+        // Outputs while a question is still open, or before the person approved (`approval` exit):
+        // the Gateway asks those first, so the Grill cannot skip to the next Node early (#274).
+        const exit = asked ? null : canLeaveGrill(await grillRoundsOf(this.opts.db, attempt.id), node.grillExit);
+        const questions = asked?.ok ? asked.questions : exit && !exit.ok ? exit.ask : null;
+        if (questions) {
+          const round = await askHuman(this.opts.db, { runId: ctx.run.id, attemptId: attempt.id, kind: "grill", questions, claudeSessionId: end.claudeSessionId, now: this.now() });
           this.opts.live.runChanged(ctx.run.id);
           if (round !== null) {
             this.opts.live.needsChanged();

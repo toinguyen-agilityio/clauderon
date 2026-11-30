@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useRef, useState } from "react";
-import { CONTINUE_TURNS } from "@clauderon/core";
+import { CONTINUE_TURNS, GRILL_CONFIRM_ID } from "@clauderon/core";
 import { respondAction, type RespondFormState } from "../app/(app)/needs-you/actions";
 import { OTHER_CHOICE } from "../server/grill-answers";
 import { Icon } from "./icons";
@@ -19,12 +19,22 @@ type Question = { id: string; text: string; options?: { label: string; recommend
 
 /**
  * The answer form of one waiting Human Node (spec M3 §2, §3): Approve, or
- * Reject with feedback; or one answer per Grill question, all required. Any
+ * Reject with feedback; or one answer per Grill question, required unless
+ * the person marks it still open (#274). Any
  * Member may send it; a second response is told who answered first.
  */
 export function HumanForm({ request, runId }: { request: OpenRequest; runId: string }) {
   const [state, action, pending] = useActionState<RespondFormState, FormData>(respondAction, { error: null, done: false });
   const [feedback, setFeedback] = useState("");
+  // Grill questions the person leaves still open (#274): their answer is not required.
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggleOpen = (id: string, checked: boolean) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
 
   if (state.done) return <p className="small muted">Sent. The Run carries on.</p>;
   const error = state.error && (
@@ -62,18 +72,26 @@ export function HumanForm({ request, runId }: { request: OpenRequest; runId: str
         <input type="hidden" name="requestId" value={request.id} />
         <input type="hidden" name="runId" value={runId} />
         <input type="hidden" name="decision" value="answer" />
-        {request.questions.map((q, i) =>
-          q.options?.length ? (
-            <Choices key={q.id} requestId={request.id} index={i} question={q} />
-          ) : (
-            <div key={q.id} className="field">
-              <label htmlFor={`a-${request.id}-${q.id}`}>
-                {i + 1}. {q.text}
+        {request.questions.map((q, i) => (
+          <div key={q.id} className="stack" style={{ gap: 4 }}>
+            {q.options?.length ? (
+              <Choices requestId={request.id} index={i} question={q} required={!open.has(q.id)} />
+            ) : (
+              <div className="field">
+                <label htmlFor={`a-${request.id}-${q.id}`}>
+                  {i + 1}. {q.text}
+                </label>
+                <textarea className="textarea" id={`a-${request.id}-${q.id}`} name={`answer:${q.id}`} required={!open.has(q.id)} style={{ minHeight: 56 }} />
+              </div>
+            )}
+            {q.id !== GRILL_CONFIRM_ID && (
+              <label className="choice small muted">
+                <input type="checkbox" name={`pending:${q.id}`} checked={open.has(q.id)} onChange={(e) => toggleOpen(q.id, e.target.checked)} />
+                <span>Still open: ask me again in a later round</span>
               </label>
-              <textarea className="textarea" id={`a-${request.id}-${q.id}`} name={`answer:${q.id}`} required style={{ minHeight: 56 }} />
-            </div>
-          ),
-        )}
+            )}
+          </div>
+        ))}
         {error}
         <div className="row">
           <button type="submit" className="btn primary" disabled={pending}>
@@ -119,7 +137,7 @@ export function HumanForm({ request, runId }: { request: OpenRequest; runId: str
  * (checkbox), the recommended one picked already, and "Other" with a text of
  * the person's own. Typing in that text picks "Other".
  */
-function Choices({ requestId, index, question }: { requestId: string; index: number; question: Question }) {
+function Choices({ requestId, index, question, required }: { requestId: string; index: number; question: Question; required: boolean }) {
   const other = useRef<HTMLInputElement>(null);
   const type = question.multiSelect ? "checkbox" : "radio";
   const name = `answer:${question.id}`;
@@ -132,7 +150,7 @@ function Choices({ requestId, index, question }: { requestId: string; index: num
       </legend>
       {question.options!.map((o, n) => (
         <label key={o.label} className="choice" htmlFor={id(String(n))}>
-          <input type={type} id={id(String(n))} name={name} value={o.label} defaultChecked={o.recommended} required={type === "radio"} />
+          <input type={type} id={id(String(n))} name={name} value={o.label} defaultChecked={o.recommended} required={required && type === "radio"} />
           <span>
             {o.label}
             {o.recommended && <span className="faint"> (Recommended)</span>}
@@ -140,7 +158,7 @@ function Choices({ requestId, index, question }: { requestId: string; index: num
         </label>
       ))}
       <div className="choice">
-        <input ref={other} type={type} id={id("other")} name={name} value={OTHER_CHOICE} aria-label="Other" required={type === "radio"} />
+        <input ref={other} type={type} id={id("other")} name={name} value={OTHER_CHOICE} aria-label="Other" required={required && type === "radio"} />
         <input
           className="input"
           name={`other:${question.id}`}
