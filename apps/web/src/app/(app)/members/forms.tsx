@@ -9,8 +9,8 @@ import { copyLinkAction, inviteAction, removeAction, revokeAction, roleAction, t
 
 const ROLE_TEXT: Record<OrgRole, { name: string; desc: string }> = {
   member: { name: "Member", desc: "Builds Flows and Nodes, starts and answers Runs." },
-  admin: { name: "Admin", desc: "Also invites and removes people, adds Projects, sets the GitHub token." },
-  owner: { name: "Owner", desc: "Also changes roles and can delete the organization." },
+  admin: { name: "Admin", desc: "Also invites and removes people and adds Projects." },
+  owner: { name: "Owner", desc: "Also changes roles, sets the GitHub token and can delete the organization." },
 };
 
 async function copy(text: string): Promise<boolean> {
@@ -64,7 +64,7 @@ export function InviteDialog({ orgName, roles }: { orgName: string; roles: OrgRo
                   <div>
                     <b>Invitation created for {done.email}</b>
                     <p className="small muted">
-                      Joins as {done.role === "member" ? "a Member" : done.role === "admin" ? "an Admin" : "an Owner"}. Clauderon doesn&apos;t send email, so send this link yourself. It only works for that
+                      Joins as {done.role === "member" ? "a Member" : "an Admin"}. Clauderon doesn&apos;t send email, so send this link yourself. It only works for that
                       account and stays valid until you revoke it.
                     </p>
                   </div>
@@ -109,7 +109,7 @@ export function InviteDialog({ orgName, roles }: { orgName: string; roles: OrgRo
                       </span>
                     </label>
                   ))}
-                  {roles.length === 1 && <p className="small faint">Only Owners can invite Admins and Owners.</p>}
+                  {roles.length === 1 && <p className="small faint">Only the Owner can invite Admins.</p>}
                 </fieldset>
                 {state.result && !state.result.ok && (
                   <p className="err-text" role="alert">
@@ -165,27 +165,49 @@ export function RevokeInvite({ inviteId, email }: { inviteId: string; email: str
   );
 }
 
-export function RoleSelect({ memberId, role, who }: { memberId: string; role: OrgRole; who: string }) {
+/**
+ * The Role of a Member who is not the Owner. An Organization has exactly one Owner, so picking
+ * Owner hands ownership over after a confirm, and the viewer becomes an Admin.
+ */
+export function RoleSelect({ memberId, role, who, orgName }: { memberId: string; role: OrgRole; who: string; orgName: string }) {
   const [error, setError] = useState<string | null>(null);
+  const [handOverError, setHandOverError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const select = useRef<HTMLSelectElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const handedOver = useRef(false);
+  const titleId = useId();
+
+  const change = (next: string, onDone?: () => void) =>
+    start(async () => {
+      const result = await roleAction(memberId, next);
+      if (next === "owner") setHandOverError(result.error);
+      else setError(result.error);
+      if (result.error) {
+        if (select.current && next !== "owner") select.current.value = role;
+      } else onDone?.();
+    });
+
   return (
     <span className="org-rolecell">
       <select
+        ref={select}
         className="select org-rolesel"
         aria-label={`Role of ${who}`}
         defaultValue={role}
         disabled={pending}
         onChange={(e) => {
           const next = e.currentTarget.value;
-          const select = e.currentTarget;
-          start(async () => {
-            const result = await roleAction(memberId, next);
-            setError(result.error);
-            if (result.error) select.value = role;
-          });
+          if (next === "owner") {
+            setHandOverError(null);
+            handedOver.current = false;
+            dialog.current?.showModal();
+            return;
+          }
+          change(next);
         }}
       >
-        <option value="owner">Owner</option>
+        <option value="owner">Owner (hand over)</option>
         <option value="admin">Admin</option>
         <option value="member">Member</option>
       </select>
@@ -194,6 +216,55 @@ export function RoleSelect({ memberId, role, who }: { memberId: string; role: Or
           {error}
         </span>
       )}
+      <dialog
+        ref={dialog}
+        {...closeOnBackdrop}
+        className="modal danger"
+        aria-labelledby={titleId}
+        // Closed without handing over (Cancel, Esc, backdrop): the select goes back to the Role.
+        onClose={() => {
+          if (!handedOver.current && select.current) select.current.value = role;
+        }}
+      >
+        <div className="modal-in">
+          <div className="modal-h">
+            <h2 id={titleId}>Make {who} the Owner?</h2>
+            <button type="button" className="btn ghost sm" aria-label="Close" onClick={() => dialog.current?.close()}>
+              {Icon.x}
+            </button>
+          </div>
+          <div className="modal-b">
+            <p>
+              {orgName} has exactly one Owner. {who} becomes its Owner and <b>you become an Admin</b>.
+            </p>
+            <p className="small muted">As an Admin you can no longer change roles, set the GitHub token, or rename or delete the organization. Only the new Owner can make you Owner again.</p>
+            {handOverError && (
+              <p className="err-text" role="alert">
+                {handOverError}
+              </p>
+            )}
+          </div>
+          <div className="modal-f">
+            <button type="button" className="btn" onClick={() => dialog.current?.close()}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn danger solid"
+              disabled={pending}
+              onClick={() =>
+                change("owner", () => {
+                  // Keep "owner" picked while the page refreshes into the Admin view.
+                  handedOver.current = true;
+                  dialog.current?.close();
+                })
+              }
+            >
+              {pending ? "Handing over…" : "Make Owner"}
+            </button>
+          </div>
+        </div>
+      </dialog>
     </span>
   );
 }

@@ -49,7 +49,7 @@ export async function enableableRepositories(deps: AppDeps, org: OrgContext): Pr
 
 export type EnableRepositoryResult = EnableResult | { ok: false; reason: "not-readable" | "no-branch" };
 
-/** Only an Organization's Owners and Admins enable or remove a Project; every Member reads them (ADR 0013). */
+/** Only an Organization's Owner and Admins enable or remove a Project; every Member reads them (ADR 0013). */
 export const canManageProjects = (org: OrgContext) => can(org.role, "manage-projects");
 
 /** Enable a repository with its base branch (PRJ-1). */

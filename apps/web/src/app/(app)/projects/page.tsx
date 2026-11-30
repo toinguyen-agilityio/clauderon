@@ -3,14 +3,14 @@ import { ago } from "../../../components/format";
 import { Icon } from "../../../components/icons";
 import { tagColor } from "../../../components/state-pill";
 import { NotificationsToggle } from "../../../components/notifications-live";
-import { viewGitHubAccess, type GitHubAccessView } from "../../../server/github-access";
+import { canManageGitHubToken, viewGitHubAccess, type GitHubAccessView } from "../../../server/github-access";
 import { canManageProjects, viewProjects } from "../../../server/projects";
 import { deps, requireOrg } from "../../../server/runtime";
 import { EnableForm, GitHubTokenForm, RemoveProjectForm, RemoveTokenForm } from "./forms";
 
 export const dynamic = "force-dynamic";
 
-/** The app's GitHub token: who it reads as; an Operator sets, replaces or removes it (ADR 0010). */
+/** The Organization's GitHub token: who it reads as; only its Owner sets, replaces or removes it (ADR 0010, ADR 0013). */
 function GitHubAccess({ access, canManage, now }: { access: GitHubAccessView; canManage: boolean; now: Date }) {
   return (
     <section className={`card gh-access ${access ? "is-ok" : "is-missing"}`} aria-labelledby="gh-access-h">
@@ -40,7 +40,7 @@ function GitHubAccess({ access, canManage, now }: { access: GitHubAccessView; ca
             </p>
           </>
         ) : (
-          !access && <p className="small muted">Ask an Operator to add one before Projects can be enabled or read.</p>
+          !access && <p className="small muted">Ask the organization&apos;s Owner to add one before Projects can be enabled or read.</p>
         )}
       </div>
     </section>
@@ -51,6 +51,7 @@ export default async function ProjectsPage() {
   const { org } = await requireOrg();
   const [projects, access] = await Promise.all([viewProjects(deps(org.id), org), viewGitHubAccess(deps(org.id), org)]);
   const canManage = canManageProjects(org);
+  const canManageToken = canManageGitHubToken(org);
   const now = new Date();
   // Projects come sorted by owner, then repository; each owner gets a header.
   const owners = new Map<string, typeof projects>();
@@ -71,10 +72,12 @@ export default async function ProjectsPage() {
             <div className="empty">
               <b>No Project yet</b>
               {!canManage
-                ? "An Operator enables repositories as Projects."
+                ? "An Owner or Admin enables repositories as Projects."
                 : access
                   ? "Enable a repository below; its open issues show up as Tickets."
-                  : "Save a GitHub token first, then enable a repository."}
+                  : canManageToken
+                    ? "Save a GitHub token first, then enable a repository."
+                    : "The organization's Owner saves a GitHub token first, then you can enable a repository."}
             </div>
           )}
 
@@ -108,6 +111,8 @@ export default async function ProjectsPage() {
                           <span className="proj-sync">{p.lastSyncedAt ? `Synced ${ago(p.lastSyncedAt, now)}` : "Not synced yet"}</span>
                         )}
                       </div>
+                      {/* The reason in plain view: a phone has no hover for the title. */}
+                      {p.syncError && <p className="proj-sync-why small">{p.syncError}</p>}
                     </div>
 
                     <div className="proj-counts">
@@ -136,7 +141,7 @@ export default async function ProjectsPage() {
         </section>
 
         <aside className="proj-aside">
-          <GitHubAccess access={access} canManage={canManage} now={now} />
+          <GitHubAccess access={access} canManage={canManageToken} now={now} />
           <NotificationsToggle />
         </aside>
       </div>
