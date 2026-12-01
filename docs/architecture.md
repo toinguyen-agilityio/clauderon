@@ -60,7 +60,7 @@ Internal packages export TypeScript source (`./src/index.ts`) and have no build 
 
 ### Pairing a Machine
 
-1. The installer (`/agent/install.sh` or `install.ps1`) downloads Node 22 and `/agent/agent.mjs`, checks both against their SHA-256, then runs `pair`.
+1. The installer (`/agent/install.sh` or `install.ps1`) downloads Node 22 and `/agent/agent.mjs`, checks Node against its SHA-256 and the Agent against its signature by the team's key (ADR 0014), then runs `pair`.
 2. The Agent creates a random token and sends only its SHA-256 to `POST /pair` on the Gateway, which returns a short code and an approve URL.
 3. The Member opens `/pair?code=…` on the web app and approves on the Machines page. The pairing's token hash becomes the Member's `machine.token_hash`.
 4. The Agent polls `GET /pair/<id>` until approved, then connects to `/agent` with `Authorization: Bearer <token>`.
@@ -88,7 +88,7 @@ Files attached when starting a plan or summary Run (`POST /api/flows/{id}/start`
 
 ### Agent updates
 
-The web app serves `/agent/agent.json` (version and SHA-256) and `/agent/agent.mjs`. Agents compare on (re)connect and replace themselves; `machine.updateAgent` asks one to do it now.
+The web app serves `/agent/agent.json` (version, build number `seq`, SHA-256 and `signature`) and `/agent/agent.mjs`: the bundle CI signed for the release, from `apps/host-agent/signed/`. Agents compare on (re)connect and replace themselves, but only with a bundle signed by the key built into them and newer than their own (ADR 0014); `machine.updateAgent` asks one to do it now.
 
 ## Integrations
 

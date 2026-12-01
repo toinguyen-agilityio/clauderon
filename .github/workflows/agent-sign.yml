@@ -1,0 +1,90 @@
+name: Sign the Agent
+
+# ADR 0014: every Machine's Agent updates itself from the web app, so what the web app serves must
+# be what this team built. The bundle is built and signed here, on a release branch, with a key
+# that only the signing job can read (the secret AGENT_SIGNING_KEY of the "agent-signing"
+# environment, which asks a reviewer before that job starts); the signed bundle is committed to
+# apps/host-agent/signed/ and the web image copies it in. Neither the web server nor its image
+# ever holds the key, so whoever takes the server over cannot make an Agent accept their code.
+#
+# Two jobs, so the key never meets code from the dependency tree:
+#   build  installs dependencies and builds. It has no secret and may only read the repository.
+#   sign   has the key, and installs and runs nothing but apps/host-agent/scripts/sign.mjs, which
+#          uses only Node's own modules. Its steps are separate: the key is in the environment of
+#          the one that signs, the token that pushes is in the environment of the one that pushes.
+#
+# Run it by hand on release/v<version> (Actions > Sign the Agent > Run workflow), approve it, pull
+# the commit it adds, then open the release pull request. Rotating the key: see ADR 0014.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    if: startsWith(github.ref_name, 'release/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      # Pinned to a commit, since this job's output is what gets signed.
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4.4.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the Agent with the team's public key built in
+        env:
+          AGENT_REQUIRE_PUBLIC_KEY: "1"
+        run: pnpm --filter @clauderon/host-agent build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-dist
+          path: |
+            apps/host-agent/dist/agent.mjs
+            apps/host-agent/dist/agent.json
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: agent-signing
+    permissions:
+      contents: write
+    steps:
+      # No dependency is installed in this job: nothing runs here but this repository's own signer.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: agent-dist
+          path: apps/host-agent/dist
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sign it, then check what was written
+        env:
+          AGENT_SIGNING_KEY: ${{ secrets.AGENT_SIGNING_KEY }}
+        run: |
+          node apps/host-agent/scripts/sign.mjs
+          node apps/host-agent/scripts/sign.mjs --verify
+      - name: Commit the signed bundle to the release branch
+        # The branch name is the pusher's to choose: it goes in through the environment, never into the script text.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/host-agent/signed
+          git commit -m "chore(host-agent): sign the Agent bundle"
+          git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${REPOSITORY}" "HEAD:refs/heads/${BRANCH}"

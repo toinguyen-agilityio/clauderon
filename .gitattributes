@@ -2,3 +2,5 @@
 images/pod/** text eol=lf
 *.sh text eol=lf
 docs/features.json text eol=lf
+# The signed Agent bundle must keep its exact bytes: its hash and signature cover them (ADR 0014).
+apps/host-agent/signed/** -text

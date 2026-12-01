@@ -80,7 +80,7 @@ Clears session cookies the server no longer accepts and redirects to `/sign-in`.
 | --- | --- |
 | `GET /agent/install.sh` | POSIX shell installer for macOS and Linux (`text/plain`) |
 | `GET /agent/install.ps1` | PowerShell installer for Windows (`text/plain`) |
-| `GET /agent/agent.json` | `{ "version", "sha256", "size" }` of the served bundle; `404 { "error": "the Agent bundle is not built (…)" }` when it is missing |
+| `GET /agent/agent.json` | `{ "version", "sha256", "size", "seq", "signature" }` of the served bundle (`seq` and `signature` are absent from a local dev build); `404 { "error": "the Agent bundle is not built (…)" }` when it is missing |
 | `GET /agent/agent.mjs` | The Agent bundle (`text/javascript`); `404` when not built |
 
 ```bash
