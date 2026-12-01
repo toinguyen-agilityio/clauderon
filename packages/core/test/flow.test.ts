@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canConnect, topologicalOrder, validateFlow, type Flow, type LibraryNode } from "../src/index";
+import { ancestorsOf, canConnect, topologicalOrder, validateFlow, type Flow, type LibraryNode } from "../src/index";
 import { basicDelivery, edge, fn, library, planAndDeliver } from "./fixtures";
 
 const codes = (flow: Flow) => validateFlow(flow, library).map((p) => p.code);
@@ -161,5 +161,35 @@ describe("validateFlow with Input Nodes", () => {
     expect(validateFlow(without, library).map((p) => p.code)).toContain("input-group-unconnected");
     const withPlan = { ...without, edges: [edge("p", "plan", "c", "plan")] };
     expect(validateFlow(withPlan, library)).toEqual([]);
+  });
+});
+
+describe("continued sessions (ADR 0015)", () => {
+  const withSource = (code: string | null, flow: Flow = planAndDeliver): Flow => ({
+    ...flow,
+    nodes: flow.nodes.map((n) => (n.id === "code" ? { ...n, sessionFrom: code } : n)),
+  });
+
+  it("lets an Agent Node continue an upstream Grill Node across an Approve Node", () => {
+    expect(validateFlow(withSource("grill"), library)).toEqual([]);
+  });
+
+  it("refuses a source that does not lead to the Node", () => {
+    const backwards: Flow = { ...planAndDeliver, nodes: planAndDeliver.nodes.map((n) => (n.id === "grill" ? { ...n, sessionFrom: "code" } : n)) };
+    expect(codes(backwards)).toEqual(["session-source-not-ancestor"]);
+    expect(codes(withSource("gone"))).toEqual(["session-source-not-ancestor"]);
+  });
+
+  it("refuses a source that runs no Claude session", () => {
+    expect(codes(withSource("approve"))).toEqual(["session-source-not-agent"]);
+  });
+
+  it("refuses a continued session on a Node that runs none", () => {
+    const flow: Flow = { ...planAndDeliver, nodes: planAndDeliver.nodes.map((n) => (n.id === "pr" ? { ...n, sessionFrom: "code" } : n)) };
+    expect(codes(flow)).toEqual(["session-source-not-agent"]);
+  });
+
+  it("finds every placement upstream of a Node", () => {
+    expect([...ancestorsOf(planAndDeliver, "code")].sort()).toEqual(["approve", "grill", "t"]);
   });
 });

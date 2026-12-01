@@ -1,6 +1,7 @@
 import type { NodeKind, NodeOutput, OutputType } from "./flow";
 import { renderRetryContext, resultContract, type RetryContext } from "./human";
 import { contextSize, type Turn } from "./inspector";
+import { agentAtLeast } from "./run-attachment";
 
 // What the Run engine and the Host Agent agree on for running a Node (spec M1
 // §4): branch names, Agent prompts, the result contract of M0 §6 and the
@@ -99,6 +100,63 @@ export function buildAgentPrompt(parts: PromptParts): string {
   if (retry) sections.push(retry);
   sections.push(resultContract(parts.outputs, parts.grill ?? false, parts.contextOutputs));
   return `${sections.join("\n\n")}\n`;
+}
+
+/** The first Agent version that forks a Claude session for a continued session (ADR 0015). */
+export const FORK_MIN_AGENT = "0.7.0";
+
+export const agentSupportsFork = (version: string | null | undefined) => agentAtLeast(version, FORK_MIN_AGENT);
+
+/** What a forked session is told first: it holds an earlier step's work, and this is a new step. */
+export const FORK_PREAMBLE = [
+  "The earlier step in this conversation is finished and its result was accepted. You now do a new step, described below; follow these instructions, not the earlier ones.",
+  "Files may have changed since you read them: check `git status` and read a file again before you edit it.",
+].join("\n\n");
+
+/**
+ * The prompt of an Agent or Grill Node that continues an earlier Node's session (ADR 0015):
+ * like `buildAgentPrompt`, after a preamble, without the Batch instructions and the
+ * repository guidance, which the session already holds.
+ */
+export function buildForkPrompt(parts: Omit<PromptParts, "batchInstructions">): string {
+  const sections = [FORK_PREAMBLE, `## Your step\n\n${parts.instructions.trim()}`];
+  if (parts.placementInstructions.trim()) sections.push(`Extra instructions for this step:\n${parts.placementInstructions.trim()}`);
+  for (const input of parts.inputs) sections.push(`## ${input.name}\n\n${render(input.value)}`);
+  const retry = renderRetryContext(parts.retryContext);
+  if (retry) sections.push(retry);
+  sections.push(resultContract(parts.outputs, parts.grill ?? false, parts.contextOutputs));
+  return `${sections.join("\n\n")}\n`;
+}
+
+export type TokenUsage = { inputTokens: number; outputTokens: number; cacheCreationTokens?: number; cacheReadTokens?: number };
+
+/**
+ * A forked session's own usage (ADR 0015). Claude Code reports a forked session's usage with
+ * the usage of every session it was forked from added in, so a continued Node would also count
+ * the earlier Nodes' tokens. `inherited` is those Nodes' own usage, added up.
+ */
+export function ownUsage(reported: TokenUsage, inherited: readonly TokenUsage[]): TokenUsage {
+  const sum = (key: keyof TokenUsage) => inherited.reduce((total, u) => total + (u[key] ?? 0), 0);
+  const left = (key: keyof TokenUsage) => Math.max(0, (reported[key] ?? 0) - sum(key));
+  return {
+    inputTokens: left("inputTokens"),
+    outputTokens: left("outputTokens"),
+    ...(reported.cacheCreationTokens !== undefined ? { cacheCreationTokens: left("cacheCreationTokens") } : {}),
+    ...(reported.cacheReadTokens !== undefined ? { cacheReadTokens: left("cacheReadTokens") } : {}),
+  };
+}
+
+/**
+ * The Attempt whose session a Node continues (ADR 0015): the latest succeeded Attempt of its
+ * source placement in this pass, when that kept a Claude session. Null starts fresh.
+ */
+export function sessionSource(
+  node: { sessionFrom?: string | null; kind: NodeKind },
+  attempts: readonly { id: string; flowNodeId: string; state: string; claudeSessionId: string | null }[],
+): { attemptId: string; sessionId: string } | null {
+  if (!node.sessionFrom || (node.kind !== "agent" && node.kind !== "grill")) return null;
+  const source = attempts.filter((a) => a.flowNodeId === node.sessionFrom && a.state === "succeeded").at(-1);
+  return source?.claudeSessionId ? { attemptId: source.id, sessionId: source.claudeSessionId } : null;
 }
 
 /** A retry resumes the failed session only while its prompt cache is warm (#218). */

@@ -373,6 +373,18 @@ export async function viewRun(deps: AppDeps, org: OrgContext, runId: string) {
     ),
   );
   const canRetryFrom = new Set(retryable ? retryableNodes(run.snapshot, current) : []);
+  /**
+   * For an Attempt of a Node set to continue another's session (ADR 0015): the Attempt it forked,
+   * or that it started fresh after all (an older Agent, or a session Claude Code no longer had). Null for other Nodes.
+   */
+  const sessionOf = (a: (typeof run.attempts)[number]): { from: string; number: number } | "fresh" | null => {
+    const node = run.snapshot.nodes.find((n) => n.id === a.flowNodeId);
+    if (!node?.sessionFrom) return null;
+    const source = a.sessionSourceAttemptId ? run.attempts.find((s) => s.id === a.sessionSourceAttemptId) : undefined;
+    // A running Attempt without a source may still be told to start fresh; say so once it has.
+    if (!source) return a.state === "running" ? null : "fresh";
+    return { from: run.snapshot.nodes.find((n) => n.id === source.flowNodeId)?.name ?? "an earlier Node", number: source.number };
+  };
   const timeline = order.map((id) => {
     const node = run.snapshot.nodes.find((n) => n.id === id)!;
     const attempts = run.attempts.filter((a) => a.flowNodeId === id);
@@ -426,6 +438,7 @@ export async function viewRun(deps: AppDeps, org: OrgContext, runId: string) {
         outputTokens: a.outputTokens,
         inspector: inspectorOf(a, histories.get(id) ?? []),
         retryContext: a.retryContext ? renderRetryContext(a.retryContext as RetryContext) : null,
+        session: sessionOf(a),
         outputs: a.outputs.map((o) => ({ name: o.name, type: o.type, value: o.value })),
         rounds: requests
           .filter((r) => r.attemptId === a.id)

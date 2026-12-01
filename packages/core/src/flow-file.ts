@@ -20,13 +20,13 @@ export type FlowFile = {
   name: string;
   /** Node definitions, each once, however many times the Flow places it. */
   nodes: { ref: string; name: string; kind: NodeDefinition["kind"]; instructions: string; command: string | null; inputs: NodeInput[]; outputs: NodeOutput[] }[];
-  placements: { id: string; node: string; label: string | null; extraInstructions: string; enabledOptionalOutputs: string[]; x: number; y: number }[];
+  placements: { id: string; node: string; label: string | null; extraInstructions: string; enabledOptionalOutputs: string[]; sessionFrom?: string | null; x: number; y: number }[];
   edges: { from: string; output: string; to: string; input: string }[];
 };
 
 export type FlowToExport = {
   name: string;
-  placements: { id: string; definition: NodeDefinition; label: string | null; extraInstructions: string; enabledOptionalOutputs: string[]; x: number; y: number }[];
+  placements: { id: string; definition: NodeDefinition; label: string | null; extraInstructions: string; enabledOptionalOutputs: string[]; sessionFrom?: string | null; x: number; y: number }[];
   edges: { fromFlowNodeId: string; fromOutput: string; toFlowNodeId: string; toInput: string }[];
 };
 
@@ -45,8 +45,10 @@ export function buildFlowFile(flow: FlowToExport): FlowFile {
       nodes.push({ ref, name: d.name, kind: d.kind, instructions: mask(d.instructions), command: d.command === null ? null : mask(d.command), inputs: d.inputs, outputs: d.outputs });
     }
     placementIds.set(p.id, `p${i + 1}`);
-    return { id: `p${i + 1}`, node: ref, label: p.label === null ? null : mask(p.label), extraInstructions: mask(p.extraInstructions), enabledOptionalOutputs: p.enabledOptionalOutputs, x: p.x, y: p.y };
+    return { id: `p${i + 1}`, node: ref, label: p.label === null ? null : mask(p.label), extraInstructions: mask(p.extraInstructions), enabledOptionalOutputs: p.enabledOptionalOutputs, sessionFrom: p.sessionFrom ?? null, x: p.x, y: p.y };
   });
+  // Placement ids are renumbered, so a continued session names its source's new id.
+  for (const p of placements) p.sessionFrom = p.sessionFrom ? (placementIds.get(p.sessionFrom) ?? null) : null;
   const edges = flow.edges.flatMap((e) => {
     const from = placementIds.get(e.fromFlowNodeId);
     const to = placementIds.get(e.toFlowNodeId);
@@ -136,7 +138,11 @@ export function parseFlowFile(text: string, entries: readonly { inputs: NodeInpu
     const label = p.label == null ? null : String(p.label).slice(0, 120);
     const extra = String(p.extraInstructions ?? "").slice(0, 20_000);
     const optional = Array.isArray(p.enabledOptionalOutputs) ? p.enabledOptionalOutputs.map(String) : [];
-    placements.push({ id: p.id, node: p.node, label, extraInstructions: extra, enabledOptionalOutputs: optional, x: p.x, y: p.y });
+    const sessionFrom = typeof p.sessionFrom === "string" && p.sessionFrom ? p.sessionFrom : null;
+    placements.push({ id: p.id, node: p.node, label, extraInstructions: extra, enabledOptionalOutputs: optional, sessionFrom, x: p.x, y: p.y });
+  }
+  for (const p of placements) {
+    if (p.sessionFrom && !placementIds.has(p.sessionFrom)) return fail(`Placement "${p.id}" continues the session of a Node that is not placed in the Flow.`);
   }
 
   const edges: ParsedFlow["edges"] = [];
@@ -148,7 +154,7 @@ export function parseFlowFile(text: string, entries: readonly { inputs: NodeInpu
 
   const problems = validateFlow(
     {
-      nodes: placements.map((p) => ({ id: p.id, nodeId: p.node, x: p.x, y: p.y, enabledOptionalOutputs: p.enabledOptionalOutputs })),
+      nodes: placements.map((p) => ({ id: p.id, nodeId: p.node, x: p.x, y: p.y, enabledOptionalOutputs: p.enabledOptionalOutputs, sessionFrom: p.sessionFrom })),
       edges: edges.map((e, i) => ({ id: `e${i + 1}`, fromFlowNodeId: e.from, fromOutput: e.output, toFlowNodeId: e.to, toInput: e.input })),
     },
     nodes.map((n) => ({ id: n.ref, name: n.definition.name, kind: n.definition.kind, inputs: n.definition.inputs, outputs: n.definition.outputs })),

@@ -178,11 +178,14 @@ function cleanGraph(raw: FlowGraphInput): FlowGraphInput | null {
       label: n.label ? String(n.label).slice(0, 120) : null,
       extraInstructions: String(n.extraInstructions ?? "").slice(0, 10_000),
       enabledOptionalOutputs: (Array.isArray(n.enabledOptionalOutputs) ? n.enabledOptionalOutputs : []).map(String),
+      sessionFrom: n.sessionFrom == null ? null : String(n.sessionFrom),
       x: n.x,
       y: n.y,
     });
   }
   const placed = new Set(nodes.map((n) => n.id));
+  // A continued session names another placement of this graph (ADR 0015).
+  if (nodes.some((n) => n.sessionFrom !== null && !placed.has(n.sessionFrom))) return null;
   const edges = [];
   for (const e of raw.edges) {
     if (!UUID.test(String(e.id)) || !placed.has(e.fromFlowNodeId) || !placed.has(e.toFlowNodeId)) return null;
@@ -237,7 +240,7 @@ export async function exportMyFlow(deps: AppDeps, org: OrgContext, flowId: strin
       const n = library.get(p.nodeId);
       if (!n) return [];
       const definition = { name: n.name, kind: n.kind, instructions: n.instructions, command: n.command, inputs: n.inputs, outputs: n.outputs };
-      return [{ id: p.id, definition, label: p.label, extraInstructions: p.extraInstructions, enabledOptionalOutputs: p.enabledOptionalOutputs, x: p.x, y: p.y }];
+      return [{ id: p.id, definition, label: p.label, extraInstructions: p.extraInstructions, enabledOptionalOutputs: p.enabledOptionalOutputs, sessionFrom: p.sessionFrom, x: p.x, y: p.y }];
     });
   const file = buildFlowFile({ name: detail.flow.name, placements, edges: detail.edges });
   const slug = detail.flow.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "flow";

@@ -4,6 +4,8 @@ import Link from "../../../../components/org-link";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 import {
   activeOutputs,
+  ancestorsOf,
+  continuesSessions,
   canConnect as typesConnect,
   isEntryKind,
   simulatedDelayMs,
@@ -130,7 +132,7 @@ export function FlowEditor({ data, notice }: { data: EditorData; notice?: ReactN
   const problems = useMemo(
     () =>
       validateFlow(
-        { nodes: placements.map((p) => ({ id: p.id, nodeId: p.nodeId, x: p.x, y: p.y, enabledOptionalOutputs: p.enabledOptionalOutputs })), edges: graphEdges },
+        { nodes: placements.map((p) => ({ id: p.id, nodeId: p.nodeId, x: p.x, y: p.y, enabledOptionalOutputs: p.enabledOptionalOutputs, sessionFrom: p.sessionFrom ?? null })), edges: graphEdges },
         library,
       ),
     [placements, graphEdges, library],
@@ -220,6 +222,7 @@ export function FlowEditor({ data, notice }: { data: EditorData; notice?: ReactN
             id={p.id}
             lib={lib}
             placement={p}
+            sessionSourceName={p.sessionFrom ? (placementById.get(p.sessionFrom)?.label ?? libOf(p.sessionFrom)?.name) : undefined}
             selected={isSelected}
             focused={single === p.id && !running}
             readOnly={readOnly || running}
@@ -281,9 +284,18 @@ export function FlowEditor({ data, notice }: { data: EditorData; notice?: ReactN
     change((d) => ({ ...d, placements: d.placements.map((p) => (to.has(p.id) ? { ...p, x: to.get(p.id)!.x, y: to.get(p.id)!.y } : p)) }), { record: false });
   };
 
+  /** The Agent and Grill Nodes upstream of a placement, in run order: what it may continue the session of (ADR 0015). */
+  const sessionSourcesOf = (id: string) => {
+    const upstream = ancestorsOf({ edges: graphEdges }, id);
+    return placements
+      .filter((p) => upstream.has(p.id) && continuesSessions(libOf(p.id)?.kind ?? "command"))
+      .map((p) => ({ id: p.id, name: p.label ?? libOf(p.id)?.name ?? "Node" }));
+  };
+
   const onDelete = (what: Selection) => {
     change((d) => ({
-      placements: d.placements.filter((p) => !what.nodes.has(p.id)),
+      // A Node that continued a deleted Node's session starts fresh (ADR 0015).
+      placements: d.placements.filter((p) => !what.nodes.has(p.id)).map((p) => (p.sessionFrom && what.nodes.has(p.sessionFrom) ? { ...p, sessionFrom: null } : p)),
       edges: d.edges.filter((e) => !what.nodes.has(e.fromFlowNodeId) && !what.nodes.has(e.toFlowNodeId) && !what.edges.has(e.id)),
     }));
     setSelected(NO_SELECTION);
@@ -428,6 +440,7 @@ export function FlowEditor({ data, notice }: { data: EditorData; notice?: ReactN
     if (readOnly || running) return;
     if (fix.kind === "remove-edge") onDelete({ nodes: new Set(), edges: new Set([fix.edgeId]) });
     if (fix.kind === "remove-node") onDelete({ nodes: new Set([fix.flowNodeId]), edges: new Set() });
+    if (fix.kind === "start-fresh") patch(fix.flowNodeId, { sessionFrom: null });
     if (fix.kind === "enable-output")
       change((d) => ({ ...d, placements: d.placements.map((p) => (p.id === fix.flowNodeId && !p.enabledOptionalOutputs.includes(fix.output) ? { ...p, enabledOptionalOutputs: [...p.enabledOptionalOutputs, fix.output] } : p)) }));
     if (fix.kind === "add-node") setLibraryAt({ open: true, anchor: null });
@@ -772,6 +785,7 @@ export function FlowEditor({ data, notice }: { data: EditorData; notice?: ReactN
             problems={problemsAround(selectedPlacement.id).map((v) => <div key={`${v.problem.code}-${v.problem.edgeId ?? v.problem.input ?? ""}`}>{problemCard(v)}</div>)}
             runState={runNodeStates?.get(selectedPlacement.id)}
             testOutputs={testOutputs.get(selectedPlacement.id)}
+            sessionSources={sessionSourcesOf(selectedPlacement.id)}
             onChange={(p) => patch(selectedPlacement.id, p)}
             onClose={() => setPanelOpen(false)}
           />

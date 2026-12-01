@@ -55,6 +55,8 @@ export type FlowNode = {
   x: number;
   y: number;
   enabledOptionalOutputs: string[];
+  /** The placement whose Claude session this one continues (ADR 0015); null or absent starts fresh. */
+  sessionFrom?: string | null;
 };
 
 export type FlowEdge = {
@@ -77,7 +79,9 @@ export type ProblemCode =
   | "input-group-unconnected"
   | "optional-output-off"
   | "unknown-node"
-  | "unknown-port";
+  | "unknown-port"
+  | "session-source-not-ancestor"
+  | "session-source-not-agent";
 
 export type Problem = {
   code: ProblemCode;
@@ -183,7 +187,38 @@ export function validateFlow(flow: Flow, library: readonly LibraryNode[]): Probl
     problems.push({ code: "cycle", edgeId: e.id, message: `Edge ${e.id} closes a cycle` });
   }
 
+  for (const node of flow.nodes) {
+    if (!node.sessionFrom) continue;
+    const lib = signature.get(node.id);
+    const source = signature.get(node.sessionFrom);
+    if (!lib || !continuesSessions(lib.kind) || (source && !continuesSessions(source.kind))) {
+      problems.push({ code: "session-source-not-agent", flowNodeId: node.id, message: `Only an Agent or Grill Node can continue another Agent or Grill Node's session` });
+    } else if (!source || !ancestorsOf(flow, node.id).has(node.sessionFrom)) {
+      problems.push({ code: "session-source-not-ancestor", flowNodeId: node.id, message: `${lib.name} continues the session of a Node that does not lead to it` });
+    }
+  }
+
   return problems;
+}
+
+/** Whether a Node of this kind runs a Claude session another can continue, or continues one (ADR 0015). */
+export const continuesSessions = (kind: NodeKind): boolean => kind === "agent" || kind === "grill";
+
+/** Every placement a path of edges leads from to `flowNodeId`. */
+export function ancestorsOf(flow: Pick<Flow, "edges">, flowNodeId: string): Set<string> {
+  const found = new Set<string>();
+  const stack = [flowNodeId];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    for (const e of flow.edges) {
+      if (e.toFlowNodeId === id && !found.has(e.fromFlowNodeId)) {
+        found.add(e.fromFlowNodeId);
+        stack.push(e.fromFlowNodeId);
+      }
+    }
+  }
+  found.delete(flowNodeId);
+  return found;
 }
 
 /** Back edges found by a depth-first search in canvas order: each closes one cycle. */

@@ -135,6 +135,21 @@ describe("problem hints", () => {
     expect(view!.nodeIds).toEqual(["t", "c"]);
   });
 
+  it("offers to start a Node fresh when its session source is wrong (ADR 0015)", () => {
+    const [behind, notAgent] = describeProblems(
+      [
+        { code: "session-source-not-ancestor", flowNodeId: "c", message: "" },
+        { code: "session-source-not-agent", flowNodeId: "c", message: "" },
+      ],
+      placements,
+      [],
+      library,
+    );
+    expect(behind!.title).toBe("“Implement” continues the session of a Node that does not lead to it");
+    expect(behind!.fix).toEqual({ kind: "start-fresh", flowNodeId: "c", label: "Start fresh" });
+    expect(notAgent!.nodeIds).toEqual(["c"]);
+  });
+
   it("offers to switch on an optional Output, and says which input type is missing", () => {
     const edges = [{ id: "e", fromFlowNodeId: "c", fromOutput: "summary", toFlowNodeId: "t", toInput: "x" }];
     const [off, missing] = describeProblems(

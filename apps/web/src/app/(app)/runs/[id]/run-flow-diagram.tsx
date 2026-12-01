@@ -42,6 +42,7 @@ export function RunDiagram({ snapshot, timeline, selectedId, onSelect }: { snaps
           problems={[]}
           runState={states.get(n.id)}
           caption={caption || undefined}
+          sessionSourceName={n.sessionFrom ? snapshot.nodes.find((s) => s.id === n.sessionFrom)?.name : undefined}
           wire={null}
           renaming={false}
           onRename={() => {}}

@@ -9,7 +9,8 @@ export type ProblemFix =
   | { kind: "remove-edge"; edgeId: string; label: string }
   | { kind: "remove-node"; flowNodeId: string; label: string }
   | { kind: "enable-output"; flowNodeId: string; output: string; label: string }
-  | { kind: "add-node"; label: string };
+  | { kind: "add-node"; label: string }
+  | { kind: "start-fresh"; flowNodeId: string; label: string };
 
 export type ProblemView = {
   problem: Problem;
@@ -85,6 +86,26 @@ export function describeProblems(problems: readonly Problem[], placements: reado
           fix: edge ? { kind: "enable-output", flowNodeId: edge.fromFlowNodeId, output: edge.fromOutput, label: `Switch “${edge.fromOutput}” on` } : removeEdge,
           nodeIds: ends,
         };
+      case "session-source-not-ancestor": {
+        const node = problem.flowNodeId ?? "";
+        return {
+          problem,
+          title: `${nameOf(node)} continues the session of a Node that does not lead to it`,
+          hint: "A Node can only continue the session of an Agent or Grill Node that runs before it. Connect them again, or start this Node fresh.",
+          fix: { kind: "start-fresh", flowNodeId: node, label: "Start fresh" },
+          nodeIds: [node],
+        };
+      }
+      case "session-source-not-agent": {
+        const node = problem.flowNodeId ?? "";
+        return {
+          problem,
+          title: `${nameOf(node)} continues a session it cannot`,
+          hint: "Only an Agent or Grill Node continues another Agent or Grill Node's Claude session. Start this Node fresh, or pick another Node.",
+          fix: { kind: "start-fresh", flowNodeId: node, label: "Start fresh" },
+          nodeIds: [node],
+        };
+      }
       case "cycle":
         return {
           problem,

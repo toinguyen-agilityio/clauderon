@@ -272,3 +272,41 @@ describe("migration backfill", () => {
     expect((await history(f.flowId))[0]!.summary.map(describeChange)).toContain('Flow renamed from "Ship" to "Ship 2"');
   });
 });
+
+describe("continued sessions (ADR 0015)", () => {
+  async function continuedFlow() {
+    const { flowId, graph } = await flowWith(["Plan", "Code"]);
+    const [, plan, code] = graph.nodes;
+    expect(await saveFlow(db, org, flowId, graph, ann, t(1))).toMatchObject({ ok: true });
+    graph.nodes[2] = { ...code!, sessionFrom: plan!.id };
+    expect(await saveFlow(db, org, flowId, graph, ann, t(1))).toMatchObject({ ok: true });
+    return { flowId, planId: plan!.id, codeId: code!.id };
+  }
+  const sourceOf = (nodes: { label: string | null; sessionFrom?: string | null; id: string }[], index: number) => nodes[index]?.sessionFrom;
+
+  it("saves the source, puts it in the Run snapshot and describes it in the history", async () => {
+    const { flowId, planId, codeId } = await continuedFlow();
+    expect((await loadFlowDetail(db, org, flowId))!.nodes.find((n) => n.id === codeId)!.sessionFrom).toBe(planId);
+    expect((await buildFlowSnapshot(db, flowId))!.nodes.find((n) => n.id === codeId)!.sessionFrom).toBe(planId);
+    expect((await history(flowId))[0]!.summary.map(describeChange)).toEqual(['"Code" now continues the session of "Plan"']);
+  });
+
+  it("refuses a source that is not a placement of the same Flow", async () => {
+    const { flowId, graph } = await flowWith(["Plan", "Code"]);
+    graph.nodes[2] = { ...graph.nodes[2]!, sessionFrom: uuid() };
+    expect(await saveFlow(db, org, flowId, graph, ann, t(1))).toEqual({ ok: false, reason: "bad-ids" });
+  });
+
+  it("points a clone's and a restored version's copy at the copied source", async () => {
+    const { flowId } = await continuedFlow();
+    const copy = (await cloneFlow(db, org, flowId, bob, t(2)))!;
+    const nodes = (await loadFlowDetail(db, org, copy.id))!.nodes.sort((a, b) => a.x - b.x);
+    expect(sourceOf(nodes, 2)).toBe(nodes[1]!.id);
+
+    const [latest] = await history(flowId);
+    const restored = await cloneFlowVersion(db, org, flowId, latest!.id, bob, t(3));
+    if (!restored.ok) throw new Error("not cloned");
+    const again = (await loadFlowDetail(db, org, restored.id))!.nodes.sort((a, b) => a.x - b.x);
+    expect(sourceOf(again, 2)).toBe(again[1]!.id);
+  });
+});

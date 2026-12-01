@@ -57,6 +57,8 @@ type Props = {
   runState?: NodeRunState;
   /** A short line under the title, such as how long a real Run's Node took. */
   caption?: string;
+  /** The name of the Node whose Claude session this one continues (ADR 0015). */
+  sessionSourceName?: string;
   /** The Output Type traced from the legend: ports of other types fade. */
   trace?: OutputType | null;
   wire: WireFrom | null;
@@ -66,7 +68,7 @@ type Props = {
   onAdd: (side: "next" | "prev") => void;
 };
 
-export function NodeView({ id, lib, placement, selected, focused, readOnly, problems, missingInputs, flash, runState, caption, trace, wire, renaming, onRename, onAction, onAdd }: Props) {
+export function NodeView({ id, lib, placement, selected, focused, readOnly, problems, missingInputs, flash, runState, caption, sessionSourceName, trace, wire, renaming, onRename, onAction, onAdd }: Props) {
   const title = placement.label || lib.name;
   const pill = isEntryKind(lib.kind);
   const dim = wire !== null && wire.nodeId !== id && !acceptsWire(id, lib, placement, wire);
@@ -114,6 +116,11 @@ export function NodeView({ id, lib, placement, selected, focused, readOnly, prob
           {placement.extraInstructions.trim() && (
             <span className="fnode-note" title="Has extra instructions">
               +notes
+            </span>
+          )}
+          {sessionSourceName && (
+            <span className="fnode-note fnode-session" title={`Continues the Claude session of ${sessionSourceName}`}>
+              ↻ {sessionSourceName}
             </span>
           )}
         </div>

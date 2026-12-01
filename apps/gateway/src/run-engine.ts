@@ -1,7 +1,11 @@
 import {
   activeOutputs,
   agentSupportsAttachments,
+  agentSupportsFork,
   ATTACHMENTS_MIN_AGENT,
+  buildForkPrompt,
+  ownUsage,
+  sessionSource,
   isEntryKind,
   branchName,
   buildAgentPrompt,
@@ -29,6 +33,7 @@ import {
   type OutputValue,
   type RetryContext,
   type SnapshotNode,
+  type TokenUsage,
 } from "@clauderon/core";
 import {
   appendLogChunk,
@@ -51,6 +56,7 @@ import {
   runningRuns,
   runsToCleanUp,
   runsOfMachine,
+  setAttemptSessionSource,
   appendAttemptTurns,
   setAttemptUsage,
   updateRun,
@@ -310,10 +316,17 @@ export class RunEngine {
       // A retry resumes the failed session when that is cheaper than starting again (#218).
       const previous = all.filter((a) => a.flowNodeId === node.id && a.id !== attempt.id).at(-1);
       const resumeSessionId = retryContext ? resumableSession(previous, this.now()) : null;
+      // Otherwise a Node set to continue an earlier Node's session forks it (ADR 0015).
+      const source = resumeSessionId ? null : sessionSource(node, attempts);
       if (resumeSessionId) {
         this.retryResumed.add(attempt.id);
         const prompt = buildRetryResumePrompt({ ...this.resultParts(node), retryContext });
         this.opts.links.send(machineId, "node.run", { ...base, kind: "agent", prompt, resumeSessionId, ...this.claudeOptions(node), env: this.agentEnv(node) });
+      } else if (source && agentSupportsFork((await getMachine(this.opts.db, machineId))?.agentVersion)) {
+        // Recorded first, so a reply that the session is gone falls back even after a restart.
+        await setAttemptSessionSource(this.opts.db, attempt.id, source.attemptId);
+        const prompt = this.forkPrompt(node, inputs, retryContext);
+        this.opts.links.send(machineId, "node.run", { ...base, kind: "agent", prompt, resumeSessionId: source.sessionId, forkSession: true, ...this.claudeOptions(node), env: this.agentEnv(node) });
       } else {
         this.opts.links.send(machineId, "node.run", { ...base, kind: "agent", prompt: this.freshPrompt(ctx, node, inputs, retryContext), ...this.claudeOptions(node), env: this.agentEnv(node) });
       }
@@ -341,6 +354,11 @@ export class RunEngine {
       ...this.resultParts(node),
       retryContext,
     });
+  }
+
+  /** The prompt of an Agent or Grill Node that forks an earlier Node's session (ADR 0015). */
+  private forkPrompt(node: SnapshotNode, inputs: readonly { name: string; value: unknown }[], retryContext: RetryContext | null): string {
+    return buildForkPrompt({ instructions: node.instructions, placementInstructions: node.extraInstructions, inputs, ...this.resultParts(node), retryContext });
   }
 
   /** What an Input Node emits: the Ticket's issue, the Run's own branch, or the value given at Start. */
@@ -454,13 +472,34 @@ export class RunEngine {
   }
 
   async nodeUsage(usage: Payload<"node.usage">, machineId: string): Promise<void> {
-    if (!(await this.attemptOnMachine(usage.attemptId, machineId, "node.usage"))) return;
-    await setAttemptUsage(this.opts.db, usage.attemptId, {
+    const attempt = await this.attemptOnMachine(usage.attemptId, machineId, "node.usage");
+    if (!attempt) return;
+    const reported = {
       inputTokens: usage.inputTokens,
       outputTokens: usage.outputTokens,
       ...(usage.cacheCreated !== undefined ? { cacheCreationTokens: usage.cacheCreated } : {}),
       ...(usage.cacheRead !== undefined ? { cacheReadTokens: usage.cacheRead } : {}),
-    });
+    };
+    await setAttemptUsage(this.opts.db, usage.attemptId, ownUsage(reported, await this.inheritedUsage(attempt.sessionSourceAttemptId)));
+  }
+
+  /** The own usage of every Attempt a forked session came from, the nearest first (ADR 0015). */
+  private async inheritedUsage(sourceAttemptId: string | null): Promise<TokenUsage[]> {
+    const usages: TokenUsage[] = [];
+    const seen = new Set<string>();
+    for (let id = sourceAttemptId; id && !seen.has(id); ) {
+      seen.add(id);
+      const source = await getAttempt(this.opts.db, id);
+      if (!source) break;
+      usages.push({
+        inputTokens: source.inputTokens ?? 0,
+        outputTokens: source.outputTokens ?? 0,
+        cacheCreationTokens: source.cacheCreationTokens ?? 0,
+        cacheReadTokens: source.cacheReadTokens ?? 0,
+      });
+      id = source.sessionSourceAttemptId;
+    }
+    return usages;
   }
 
   /** The per-turn summary of an Agent Node (#105). */
@@ -496,8 +535,11 @@ export class RunEngine {
         }
         return;
       }
-      if (result.sessionGone && this.retryResumed.delete(attempt.id) && ctx.run.machineId) {
-        // The failed session is gone: the same retried Attempt starts a fresh session instead (#218).
+      const forked = attempt.sessionSourceAttemptId !== null;
+      if (result.sessionGone && (this.retryResumed.delete(attempt.id) || forked) && ctx.run.machineId) {
+        // The failed session is gone, or Claude Code cannot fork the earlier one (ADR 0015):
+        // the same Attempt starts a fresh session instead (#218).
+        if (forked) await setAttemptSessionSource(this.opts.db, attempt.id, null);
         const attempts = (await attemptsOfRun(this.opts.db, ctx.run.id)).filter((a) => !a.superseded);
         const prompt = this.freshPrompt(ctx, node, this.inputsOf(ctx.snapshot, node, attempts), attempt.retryContext as RetryContext | null);
         this.opts.links.send(ctx.run.machineId, "node.run", {

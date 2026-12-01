@@ -24,6 +24,8 @@ export const TOKEN_GUIDANCE = [
 export type ClaudeOptions = {
   /** Resumes this Claude session (a Grill round, or Continue after the turn limit). */
   resumeSessionId?: string;
+  /** Fork `resumeSessionId` into a new session, leaving it unchanged (ADR 0015). */
+  forkSession?: boolean;
   /** The Node's model (#218); none keeps the Member's default. */
   model?: string;
   /** The Node's turn limit (#218). */
@@ -42,7 +44,7 @@ const quote = (text: string) => `'${text.replaceAll("'", "")}'`;
 
 /** The shell line that runs Claude Code on the prompt file named by `$CLAUDERON_PROMPT_FILE`. */
 export function claudeCommand(options: ClaudeOptions = {}): string {
-  const resume = options.resumeSessionId ? ` --resume '${options.resumeSessionId.replace(/[^A-Za-z0-9-]/g, "")}'` : "";
+  const resume = options.resumeSessionId ? ` --resume '${options.resumeSessionId.replace(/[^A-Za-z0-9-]/g, "")}'${options.forkSession ? " --fork-session" : ""}` : "";
   const name = options.model?.replace(/[^A-Za-z0-9.-]/g, "");
   const model = name ? ` --model '${name}'` : "";
   const turns = options.maxTurns && Number.isInteger(options.maxTurns) && options.maxTurns > 0 ? ` --max-turns ${options.maxTurns}` : "";

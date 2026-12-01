@@ -9,7 +9,7 @@ import { KIND_LABEL, type Placement } from "./flow-node";
 import type { PreviewNodeState } from "./test-run";
 
 /** What this placement may change in this Flow (FLW-6): its label, extra instructions and optional Outputs. */
-export type PlacementPatch = Partial<Pick<Placement, "label" | "extraInstructions" | "enabledOptionalOutputs">>;
+export type PlacementPatch = Partial<Pick<Placement, "label" | "extraInstructions" | "enabledOptionalOutputs" | "sessionFrom">>;
 
 const STATE_LABEL: Record<PreviewNodeState, string> = { queued: "Queued", running: "Running", waiting: "Waiting for a person", succeeded: "Succeeded" };
 
@@ -29,6 +29,7 @@ export function NodePanel({
   problems,
   runState,
   testOutputs,
+  sessionSources,
   onChange,
   onClose,
 }: {
@@ -43,6 +44,8 @@ export function NodePanel({
   problems: readonly ReactNode[];
   runState?: PreviewNodeState;
   testOutputs?: readonly OutputValueType[];
+  /** The Agent and Grill Nodes upstream of this one, whose Claude session it may continue (ADR 0015). */
+  sessionSources: readonly { id: string; name: string }[];
   onChange: (patch: PlacementPatch) => void;
   onClose: () => void;
 }) {
@@ -98,6 +101,30 @@ export function NodePanel({
             onChange={(e) => onChange({ extraInstructions: e.target.value })}
           />
           <span className="hint">Added to this Node&apos;s prompt in this Flow only.</span>
+        </label>
+
+        <label className="field">
+          <span className="small">Continue session of</span>
+          <select
+            className="select"
+            aria-label="Continue session of"
+            value={placement.sessionFrom ?? ""}
+            disabled={readOnly || !agentLike}
+            onChange={(e) => onChange({ sessionFrom: e.target.value === "" ? null : e.target.value })}
+          >
+            <option value="">Start fresh</option>
+            {sessionSources.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+            {placement.sessionFrom && !sessionSources.some((s) => s.id === placement.sessionFrom) && <option value={placement.sessionFrom}>A Node that no longer leads here</option>}
+          </select>
+          <span className="hint">
+            {!agentLike
+              ? "Only Agent and Grill Nodes run a Claude session."
+              : "Starts with what that Node read and decided. Keep review and test Nodes fresh, and give both Nodes the same model so the cache carries over."}
+          </span>
         </label>
 
         <section className="fe-ports" aria-label="Inputs">
