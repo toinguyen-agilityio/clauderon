@@ -68,3 +68,14 @@ describe("masking (NFR-1)", () => {
     expect(describeChange({ type: "node-added", node: `x ${token}` })).not.toContain(token);
   });
 });
+
+describe("continued sessions in the history (ADR 0015)", () => {
+  it("describes a Node that starts or stops continuing a session", () => {
+    const continued = snap({ nodes: [node("a", "Plan"), node("b", "Implement", { sessionFrom: "a" })] });
+    expect(words(snap(), continued)).toEqual(['"Implement" now continues the session of "Plan"']);
+    expect(words(continued, snap())).toEqual(['"Implement" now starts a fresh session']);
+  });
+  it("treats a version from before the field like one that starts fresh", () => {
+    expect(diffFlow(snap(), snap({ nodes: [node("a", "Plan"), node("b", "Implement", { sessionFrom: null })] }))).toEqual([]);
+  });
+});

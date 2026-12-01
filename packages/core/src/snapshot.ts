@@ -19,6 +19,8 @@ export type SnapshotNode = {
   maxTurns?: number | null;
   /** The library Grill Node's exit criteria (#274); absent in snapshots from before them. */
   grillExit?: GrillExit | null;
+  /** The placement whose Claude session this one continues (ADR 0015); absent in snapshots from before it. */
+  sessionFrom?: string | null;
   x: number;
   y: number;
 };
@@ -33,7 +35,7 @@ export type FlowSnapshot = { name: string; nodes: SnapshotNode[]; edges: FlowEdg
 export function snapshotFlow(snapshot: FlowSnapshot): { flow: Flow; library: LibraryNode[] } {
   return {
     flow: {
-      nodes: snapshot.nodes.map((n) => ({ id: n.id, nodeId: n.id, x: n.x, y: n.y, enabledOptionalOutputs: n.enabledOptionalOutputs })),
+      nodes: snapshot.nodes.map((n) => ({ id: n.id, nodeId: n.id, x: n.x, y: n.y, enabledOptionalOutputs: n.enabledOptionalOutputs, sessionFrom: n.sessionFrom ?? null })),
       edges: snapshot.edges,
     },
     // Keyed by placement id: two placements of one Node may differ in the future.

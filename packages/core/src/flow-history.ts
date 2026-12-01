@@ -16,6 +16,8 @@ export type VersionNode = {
   definition: NodeDefinition;
   extraInstructions: string;
   enabledOptionalOutputs: string[];
+  /** The placement whose Claude session this one continues (ADR 0015); absent in versions from before it. */
+  sessionFrom?: string | null;
   x: number;
   y: number;
 };
@@ -34,6 +36,7 @@ export type FlowChange =
   | { type: "extra-instructions-edited"; node: string }
   | { type: "ports-changed"; node: string }
   | { type: "optional-outputs-changed"; node: string }
+  | { type: "session-source-changed"; node: string; source: string | null }
   | { type: "edge-added"; from: string; to: string }
   | { type: "edge-removed"; from: string; to: string }
   | { type: "edge-rewired"; from: string; to: string; fromBefore: string; toBefore: string }
@@ -78,6 +81,10 @@ export function diffFlow(before: VersionSnapshot | null, after: VersionSnapshot)
     if (old.extraInstructions !== n.extraInstructions) changes.push({ type: "extra-instructions-edited", node: name });
     if (!same(old.definition.inputs, n.definition.inputs) || !same(old.definition.outputs, n.definition.outputs)) changes.push({ type: "ports-changed", node: name });
     if (!same([...old.enabledOptionalOutputs].sort(), [...n.enabledOptionalOutputs].sort())) changes.push({ type: "optional-outputs-changed", node: name });
+    if ((old.sessionFrom ?? null) !== (n.sessionFrom ?? null)) {
+      const source = n.sessionFrom ? after.nodes.find((x) => x.id === n.sessionFrom) : undefined;
+      changes.push({ type: "session-source-changed", node: name, source: source ? nodeName(source) : null });
+    }
     if (old.x !== n.x || old.y !== n.y) moved = true;
   }
   for (const o of before.nodes) {
@@ -150,6 +157,8 @@ export function describeChange(change: FlowChange): string {
         return `inputs or outputs of "${change.node}" changed`;
       case "optional-outputs-changed":
         return `optional outputs of "${change.node}" changed`;
+      case "session-source-changed":
+        return change.source ? `"${change.node}" now continues the session of "${change.source}"` : `"${change.node}" now starts a fresh session`;
       case "edge-added":
         return `edge from "${change.from}" to "${change.to}" added`;
       case "edge-removed":

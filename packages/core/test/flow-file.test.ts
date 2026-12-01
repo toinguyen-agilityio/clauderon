@@ -105,3 +105,31 @@ describe("Flow file (issue #98)", () => {
     expect(parseFlowFile(JSON.stringify({ ...buildFlowFile(flow), edges: [] }), [ticket]).ok).toBe(true);
   });
 });
+
+describe("continued sessions in a Flow file (ADR 0015)", () => {
+  const plan = { id: "uuid-p", definition: def({ name: "Draft a plan", outputs: [{ name: "plan", type: "plan" as const, optional: false }] }), label: null, extraInstructions: "", enabledOptionalOutputs: [], x: 150, y: 0 };
+  const continued: FlowToExport = {
+    name: "Ship it",
+    placements: [
+      flow.placements[0]!,
+      plan,
+      { ...flow.placements[1]!, definition: def({ inputs: [...def().inputs, { name: "plan", type: "plan" as const, required: false }] }), sessionFrom: "uuid-p" },
+    ],
+    edges: [...flow.edges, { fromFlowNodeId: "uuid-a", fromOutput: "issue", toFlowNodeId: "uuid-p", toInput: "issue" }, { fromFlowNodeId: "uuid-p", fromOutput: "plan", toFlowNodeId: "uuid-b", toInput: "plan" }],
+  };
+
+  it("names the source by its id in the file and reads it back", () => {
+    const built = buildFlowFile(continued);
+    expect(built.placements.map((p) => p.sessionFrom)).toEqual([null, null, "p2"]);
+    const parsed = parseFlowFile(JSON.stringify(built), [ticket]);
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(parsed.flow.placements.map((p) => p.sessionFrom)).toEqual([null, null, "p2"]);
+  });
+
+  it("refuses a source that is not placed in the file", () => {
+    const built = buildFlowFile(continued);
+    built.placements[2]!.sessionFrom = "p9";
+    const parsed = parseFlowFile(JSON.stringify(built), [ticket]);
+    expect(parsed.ok).toBe(false);
+  });
+});
