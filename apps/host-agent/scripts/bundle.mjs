@@ -1,11 +1,11 @@
 // Builds the Agent as one file (ADR 0007): dist/agent.mjs and dist/agent.json with its
 // version, build number and SHA-256. The build is unsigned: CI signs it with a key the web
 // app's server never has (`pnpm --filter @clauderon/host-agent sign`, ADR 0014), and the web
-// app serves the signed copy from signed/. The team's public key (signing/agent-signing.pub)
-// is built in, so the Agent can check what it is offered. Run with
-// `pnpm --filter @clauderon/host-agent build`. AGENT_REQUIRE_PUBLIC_KEY=1 (CI, for a release)
-// fails the build when there is no public key; without one the bundle is a dev build that
-// takes updates only from a web app on localhost.
+// app serves the signed copy from signed/. Run with `pnpm --filter @clauderon/host-agent build`.
+// AGENT_REQUIRE_PUBLIC_KEY=1 (CI, for a release) builds the team's public key
+// (signing/agent-signing.pub) in, so the Agent can check what it is offered, and fails when there
+// is none. Without it the bundle is a dev build: no key, so it takes only an unsigned bundle from
+// a web app on localhost, and an attacker cannot make a dev build out of a release one.
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -17,8 +17,9 @@ const dist = join(root, "dist");
 const PLACEHOLDER = "__CLAUDERON_BUILD_PLACEHOLDER__";
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 
-const publicKey = await readFile(join(root, "signing", "agent-signing.pub"), "utf8").catch(() => "");
-if (!publicKey.trim() && process.env.AGENT_REQUIRE_PUBLIC_KEY) {
+const release = Boolean(process.env.AGENT_REQUIRE_PUBLIC_KEY);
+const publicKey = release ? await readFile(join(root, "signing", "agent-signing.pub"), "utf8").catch(() => "") : "";
+if (release && !publicKey.trim()) {
   throw new Error("signing/agent-signing.pub is missing: generate a key pair with `pnpm --filter @clauderon/host-agent keygen` and commit the public key");
 }
 // Seconds since the epoch: only grows, so an Agent never takes an older bundle for an update (ADR 0014).

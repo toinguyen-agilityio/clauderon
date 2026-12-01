@@ -1,26 +1,47 @@
-import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
+// Signing the built Agent bundle on a release (ADR 0014). Used by scripts/sign.mjs and by the tests.
+//
+// This file uses only Node's own modules, on purpose: the CI job that signs has the signing key in
+// its environment, so it installs nothing and runs nothing but this (no `pnpm install`, no
+// dependency's code). That is also why it does not import @clauderon/protocol: it repeats the
+// few lines that make the signed text, and a test (apps/host-agent/test/release-signing.test.ts)
+// checks that what it signs verifies with protocol's `verifyAgentManifest` and the other way round.
+import { createHash, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { agentKeyFingerprint, signAgentManifest, verifyAgentManifest, type AgentManifest } from "@clauderon/protocol";
 
-// Signing the built Agent bundle on a release (ADR 0014). Used by scripts/sign.ts (CI, with the
-// private key from a secret) and by the tests; nothing here goes into the bundle itself.
+// Keep in step with AGENT_SIGNING_DOMAIN and agentSignedText in packages/protocol/src/agent-signing.ts.
+const DOMAIN = "clauderon-agent-bundle-v1";
+const signedText = (m) => [DOMAIN, m.version, String(m.seq), m.sha256, String(m.size)].join("\n");
 
-export type SignResult = { ok: true; manifest: AgentManifest; fingerprint: string } | { ok: false; reason: string };
-
-const sha256 = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
+const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 /** The key's base64 text without its header lines: what a bundle built with the key contains verbatim. */
-const keyBody = (pem: string) =>
+const keyBody = (pem) =>
   pem
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "" && !line.startsWith("-----"))
     .join("");
 
-async function readBundle(dir: string): Promise<{ manifest: AgentManifest; bundle: Buffer } | { error: string }> {
+/** Whether the manifest carries a valid signature by the public key. Never throws. */
+function verifyManifest(publicKeyPem, manifest) {
+  const { seq, signature } = manifest;
+  if (typeof seq !== "number" || !Number.isInteger(seq) || typeof signature !== "string" || signature === "") return false;
   try {
-    const manifest = JSON.parse(await readFile(join(dir, "agent.json"), "utf8")) as AgentManifest;
+    const bytes = Buffer.from(signature, "base64");
+    // Buffer.from ignores characters that are not base64; a signature must survive the round trip.
+    if (bytes.length === 0 || bytes.toString("base64") !== signature) return false;
+    return verify(null, Buffer.from(signedText({ ...manifest, seq })), createPublicKey(publicKeyPem), bytes);
+  } catch {
+    return false;
+  }
+}
+
+const fingerprint = (publicKeyPem) => sha256(createPublicKey(publicKeyPem).export({ type: "spki", format: "der" }));
+
+async function readBundle(dir) {
+  try {
+    const manifest = JSON.parse(await readFile(join(dir, "agent.json"), "utf8"));
     const bundle = await readFile(join(dir, "agent.mjs"));
     return { manifest, bundle };
   } catch {
@@ -34,16 +55,16 @@ async function readBundle(dir: string): Promise<{ manifest: AgentManifest; bundl
  * previous one: Agents of the release before still trust only that), and the bundle carries the
  * current key, so what it will check later is what the team signs with.
  */
-export async function verifySignedDir(dir: string, publicKeyPem: string, previousPublicKeyPem?: string | null): Promise<SignResult> {
+export async function verifySignedDir(dir, publicKeyPem, previousPublicKeyPem) {
   const read = await readBundle(dir);
   if ("error" in read) return { ok: false, reason: read.error };
   const { manifest, bundle } = read;
   if (sha256(bundle) !== manifest.sha256) return { ok: false, reason: "agent.mjs does not match the SHA-256 in agent.json" };
   if (bundle.length !== manifest.size) return { ok: false, reason: "agent.mjs does not match the size in agent.json" };
   const trusted = previousPublicKeyPem?.trim() ? [publicKeyPem, previousPublicKeyPem] : [publicKeyPem];
-  if (!trusted.some((key) => verifyAgentManifest(key, manifest))) return { ok: false, reason: "the signature is not valid" };
+  if (!trusted.some((key) => verifyManifest(key, manifest))) return { ok: false, reason: "the signature is not valid" };
   if (!bundle.toString("utf8").includes(keyBody(publicKeyPem))) return { ok: false, reason: "the bundle does not carry the public key" };
-  return { ok: true, manifest, fingerprint: agentKeyFingerprint(publicKeyPem) };
+  return { ok: true, manifest, fingerprint: fingerprint(publicKeyPem) };
 }
 
 /**
@@ -52,13 +73,12 @@ export async function verifySignedDir(dir: string, publicKeyPem: string, previou
  * old key and carries the new public key), when the bundle was built without the committed key (it
  * could then never check a later update), or when it has no build number.
  */
-export async function signBundleDir(opts: { distDir: string; outDir: string; privateKeyPem: string; publicKeyPem: string; previousPublicKeyPem?: string | null }): Promise<SignResult> {
-  const { distDir, outDir, privateKeyPem, publicKeyPem, previousPublicKeyPem } = opts;
+export async function signBundleDir({ distDir, outDir, privateKeyPem, publicKeyPem, previousPublicKeyPem }) {
   const read = await readBundle(distDir);
   if ("error" in read) return { ok: false, reason: read.error };
   const { manifest, bundle } = read;
 
-  let pair: string;
+  let pair;
   try {
     pair = createPublicKey(createPrivateKey(privateKeyPem)).export({ type: "spki", format: "pem" }).toString();
   } catch {
@@ -70,10 +90,11 @@ export async function signBundleDir(opts: { distDir: string; outDir: string; pri
   if (sha256(bundle) !== manifest.sha256 || bundle.length !== manifest.size) return { ok: false, reason: "agent.mjs does not match agent.json: build it again" };
   if (!bundle.toString("utf8").includes(keyBody(publicKeyPem))) return { ok: false, reason: "the bundle was not built with signing/agent-signing.pub (build it again)" };
 
-  const signed = signAgentManifest(privateKeyPem, { version: manifest.version, seq: manifest.seq, sha256: manifest.sha256, size: manifest.size });
+  const fields = { version: manifest.version, seq: manifest.seq, sha256: manifest.sha256, size: manifest.size };
+  const signature = sign(null, Buffer.from(signedText(fields)), createPrivateKey(privateKeyPem)).toString("base64");
   await mkdir(outDir, { recursive: true });
   await writeFile(join(outDir, "agent.mjs"), bundle);
-  await writeFile(join(outDir, "agent.json"), `${JSON.stringify(signed, null, 2)}\n`);
+  await writeFile(join(outDir, "agent.json"), `${JSON.stringify({ ...fields, signature }, null, 2)}\n`);
   // Check what was written, not what was meant to be.
   return verifySignedDir(outDir, publicKeyPem, previousPublicKeyPem);
 }

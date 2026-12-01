@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/bundle.mjs",
-    "sign": "tsx scripts/sign.ts",
+    "sign": "node scripts/sign.mjs",
     "keygen": "tsx scripts/keygen.ts",
     "start": "tsx src/main.ts",
     "pair": "tsx src/main.ts pair",

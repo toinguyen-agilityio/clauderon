@@ -47,11 +47,13 @@ export async function latestAgent(webUrl: string, http: typeof fetch = fetch): P
 
 /**
  * Why a manifest may not be installed, or null when it may: signed by the key this Agent carries
- * (a web app on localhost may serve an unsigned dev build) and newer than the running bundle.
+ * and newer than the running bundle. The one exception is a dev build, which carries no key: it
+ * takes an unsigned bundle from a web app on localhost. An Agent that carries the team's key
+ * never does, whatever address it is given, since that address comes from the Gateway.
  */
 export function refuseManifest(latest: AgentManifest, opts: Pick<UpdateOptions, "webUrl" | "currentSeq" | "publicKey">): string | null {
-  const unsignedFromLocal = latest.signature === undefined && isLocalWebUrl(opts.webUrl);
-  if (!unsignedFromLocal) {
+  const unsignedDev = latest.signature === undefined && !opts.publicKey && isLocalWebUrl(opts.webUrl);
+  if (!unsignedDev) {
     if (!opts.publicKey) return "this Agent has no signing key to check an update with";
     if (latest.signature === undefined) return "the update is not signed";
     if (!verifyAgentManifest(opts.publicKey, latest)) return "the update's signature is not valid";

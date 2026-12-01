@@ -88,7 +88,7 @@ pnpm --filter @clauderon/host-agent start doctor
 
 The Agent's commands are `pair <url>`, `run` (or `start`), `doctor`, `install-service`, `uninstall-service` and `help` (`apps/host-agent/src/main.ts`). From a clone, the Agent keeps its state in `~/.clauderon` unless `CLAUDERON_HOME` says otherwise.
 
-The one-line installer on the Machines page (`/agent/install.sh`, `/agent/install.ps1`) needs a bundle: a local build, `pnpm --filter @clauderon/host-agent build` (unsigned, accepted only from a web app on localhost), or the signed one a release carries in `apps/host-agent/signed/`. Under `next dev` it installs into `~/.clauderon-dev` (`AGENT_HOME_NAME`), so a development Agent and a production Agent can share one computer.
+The one-line installer on the Machines page (`/agent/install.sh`, `/agent/install.ps1`) needs a bundle: a local build, `pnpm --filter @clauderon/host-agent build` (unsigned, accepted only from a web app on localhost), or the signed one a release carries in `apps/host-agent/signed/`. Under `next dev` it installs into `~/.clauderon-dev` (`AGENT_HOME_NAME`), so a development Agent and a production Agent can share one computer. The installer checks the Agent's signature and prints the key's fingerprint; to take only a bundle signed by a key you know, set `CLAUDERON_AGENT_KEY_FINGERPRINT` to the fingerprint from the release notes before the command (ADR 0014).
 
 ## Try a Flow
 

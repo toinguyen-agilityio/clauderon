@@ -215,16 +215,35 @@ describe("the Agent updating itself (ADR 0007, signed in ADR 0014)", () => {
     });
   });
 
-  it("takes an unsigned bundle only from a web app on localhost, never one with a bad signature", async () => {
+  it("takes an unsigned bundle only when it is a dev build (no key built in) and the web app is on localhost", async () => {
     const file = await target();
     const { signature: _signature, ...unsigned } = signedNew;
-    const local = { ...running, target: file };
-    expect(await updateAgent({ ...local, webUrl: "http://localhost:3000", http: web(unsigned, bundle, "http://localhost:3000") })).toEqual({ updated: true, version: "0.4.0+new" });
+    const dev = { ...running, publicKey: null, target: file };
+    expect(await updateAgent({ ...dev, webUrl: "http://localhost:3000", http: web(unsigned, bundle, "http://localhost:3000") })).toEqual({ updated: true, version: "0.4.0+new" });
     await writeFile(file, "old");
+    // The same unsigned bundle from anywhere but localhost is refused, even by a dev build.
+    for (const base of ["https://clauderon.localhost.evil.test", "https://app.test"]) {
+      expect((await updateAgent({ ...dev, webUrl: base, http: web(unsigned, bundle, base) })).updated).toBe(false);
+    }
+    expect(await readFile(file, "utf8")).toBe("old");
+  });
+
+  it("never takes an unsigned bundle once it carries the team's key, not even from localhost", async () => {
+    const file = await target();
+    const { signature: _signature, ...unsigned } = signedNew;
+    // webUrl comes from the Gateway at start, so a loopback address must not weaken a release Agent.
+    for (const base of ["http://localhost:3000", "http://127.0.0.1:3000", "http://[::1]:3000"]) {
+      expect(await updateAgent({ ...running, target: file, webUrl: base, http: web(unsigned, bundle, base) })).toEqual({ updated: false, reason: "the update is not signed" });
+    }
+    expect(await readFile(file, "utf8")).toBe("old");
+  });
+
+  it("does not take a bundle with a bad signature from localhost either", async () => {
+    const file = await target();
     const forged = signAgentManifest(other.privateKey, { version: "0.4.0+new", seq: 2000, sha256: sha, size: 20 });
-    expect((await updateAgent({ ...local, webUrl: "http://127.0.0.1:3000", http: web(forged, bundle, "http://127.0.0.1:3000") })).updated).toBe(false);
-    // The same unsigned bundle from anywhere else is refused.
-    expect((await updateAgent({ ...local, webUrl: "https://clauderon.localhost.evil.test", http: web(unsigned, bundle, "https://clauderon.localhost.evil.test") })).updated).toBe(false);
+    for (const publicKey of [key.publicKey, null]) {
+      expect((await updateAgent({ ...running, publicKey, target: file, webUrl: "http://127.0.0.1:3000", http: web(forged, bundle, "http://127.0.0.1:3000") })).updated).toBe(false);
+    }
     expect(await readFile(file, "utf8")).toBe("old");
   });
 });

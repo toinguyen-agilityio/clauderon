@@ -113,7 +113,7 @@ function PairSteps({ web, replacing, fingerprint }: { web: string; replacing: bo
               <span className="mono" style={{ overflowWrap: "anywhere" }}>
                 {fingerprint}
               </span>
-              .
+              . To be sure the web app did not swap it, put <span className="mono">CLAUDERON_AGENT_KEY_FINGERPRINT=</span> and the fingerprint from the release notes before the command.
             </span>
           )}
         </li>

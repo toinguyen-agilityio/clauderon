@@ -30,10 +30,10 @@ function stage(manifest: object, body = bundle) {
 }
 
 describe("the verifier the installers carry", () => {
-  const run = (dir: string, publicKey: string | null, allowUnsigned: boolean) => {
+  const run = (dir: string, publicKey: string | null, allowUnsigned: boolean, pinned = "") => {
     writeFileSync(join(dir, "verify.cjs"), AGENT_VERIFY_JS);
     writeFileSync(join(dir, "agent.pub"), publicKey ?? "");
-    return spawnSync(process.execPath, [join(dir, "verify.cjs"), join(dir, "agent.json"), join(dir, "agent.mjs"), join(dir, "agent.pub"), allowUnsigned ? "1" : "0"], { encoding: "utf8" });
+    return spawnSync(process.execPath, [join(dir, "verify.cjs"), join(dir, "agent.json"), join(dir, "agent.mjs"), join(dir, "agent.pub"), allowUnsigned ? "1" : "0", pinned], { encoding: "utf8" });
   };
 
   it("accepts a bundle signed by the team's key, and names the key", () => {
@@ -76,6 +76,27 @@ describe("the verifier the installers carry", () => {
     expect(run(stage(unsigned), null, true)).toMatchObject({ status: 0, stdout: expect.stringContaining("unsigned dev build") });
     expect(run(stage(signAgentManifest(other.privateKey, fields)), key.publicKey, true).status).toBe(1);
   });
+
+  // The script and its key come from the web app, so a Member who has the fingerprint from the release notes can pin it.
+  it("with a pinned fingerprint, takes only a bundle signed by that key", () => {
+    const pin = agentKeyFingerprint(key.publicKey);
+    expect(run(stage(signed), key.publicKey, false, pin)).toMatchObject({ status: 0, stdout: expect.stringContaining("the one you pinned") });
+    expect(run(stage(signed), key.publicKey, false, pin.toUpperCase()).status).toBe(0);
+  });
+
+  it("with a pinned fingerprint, refuses a web app that swapped in its own key", () => {
+    // A compromised web app serves its own key, its own bundle and a signature that verifies against that key.
+    const pin = agentKeyFingerprint(key.publicKey);
+    const attacker = signAgentManifest(other.privateKey, fields);
+    expect(run(stage(attacker), other.publicKey, false).status).toBe(0);
+    expect(run(stage(attacker), other.publicKey, false, pin)).toMatchObject({ status: 1, stderr: expect.stringContaining("not the key you pinned") });
+  });
+
+  it("with a pinned fingerprint, refuses an unsigned bundle even from localhost, and a pin that is not a fingerprint", () => {
+    const pin = agentKeyFingerprint(key.publicKey);
+    expect(run(stage(unsigned), null, true, pin)).toMatchObject({ status: 1, stderr: expect.stringContaining("not signed") });
+    expect(run(stage(signed), key.publicKey, false, "abc123")).toMatchObject({ status: 1, stderr: expect.stringContaining("64 hex digits") });
+  });
 });
 
 describe("the install scripts", () => {
@@ -94,12 +115,11 @@ describe("the install scripts", () => {
   });
 
   it("accept an unsigned bundle only from a web app on localhost", () => {
-    const local = (script: string) => script.includes(" 1\n") || script.includes(" 1 ") || /agent\.pub"\)? ?1\b/.test(script);
-    expect(local(installSh({ webUrl: "http://localhost:3000" }))).toBe(true);
-    expect(installSh({ webUrl: web })).toMatch(/agent\.pub" 0\)/);
-    expect(installSh({ webUrl: web })).not.toMatch(/agent\.pub" 1\)/);
-    expect(installPs1({ webUrl: web })).toMatch(/agent\.pub"\) 0\n/);
-    expect(installPs1({ webUrl: "http://127.0.0.1:3000" })).toMatch(/agent\.pub"\) 1\n/);
+    expect(installSh({ webUrl: "http://localhost:3000" })).toMatch(/agent\.pub" 1 "/);
+    expect(installSh({ webUrl: web })).toMatch(/agent\.pub" 0 "/);
+    expect(installSh({ webUrl: web })).not.toMatch(/agent\.pub" 1 "/);
+    expect(installPs1({ webUrl: web })).toMatch(/agent\.pub"\) 0 "/);
+    expect(installPs1({ webUrl: "http://127.0.0.1:3000" })).toMatch(/agent\.pub"\) 1 "/);
     expect(() => installSh({ webUrl: web, signing: { publicKeys: [], allowUnsigned: true } })).toThrow("only from a web app on localhost");
   });
 
@@ -113,15 +133,23 @@ ${other.publicKey.trim()}`);
     }
   });
 
+  /** The environment of an install, with the pin a Member sets (CLAUDERON_AGENT_KEY_FINGERPRINT) or without one. */
+  const pinEnv = (pinned?: string) => {
+    const env: NodeJS.ProcessEnv = { ...process.env };
+    delete env.CLAUDERON_AGENT_KEY_FINGERPRINT;
+    if (pinned !== undefined) env.CLAUDERON_AGENT_KEY_FINGERPRINT = pinned;
+    return env;
+  };
+
   /** The part of install.sh that writes the verifier and the key, runs it, and installs the bundle only if it passed. */
-  function runShSegment(input: InstallInput, dir: string) {
+  function runShSegment(input: InstallInput, dir: string, pinned?: string) {
     const script = installSh(input);
     const start = script.indexOf('cat > "$TMP/verify.cjs"');
     const endMarker = 'say "$VERIFIED"';
     const segment = script.slice(start, script.indexOf(endMarker, start) + endMarker.length);
     const installed = join(dir, "installed.mjs");
     const prelude = `die() { echo "error: $*" >&2; exit 1; }\nsay() { echo "$*"; }\nset -eu\nTMP="${posix(dir)}"\nNODE="${posix(process.execPath)}"\nAGENT="${posix(installed)}"\n`;
-    const result = spawnSync("sh", [], { input: prelude + segment, encoding: "utf8" });
+    const result = spawnSync("sh", [], { input: prelude + segment, encoding: "utf8", env: pinEnv(pinned) });
     return { ...result, installed: existsSync(installed) };
   }
 
@@ -152,8 +180,22 @@ ${other.publicKey.trim()}`);
     expect(runShSegment(local, stage(signAgentManifest(other.privateKey, fields)))).toMatchObject({ status: 1, installed: false });
   });
 
+  it("install.sh with CLAUDERON_AGENT_KEY_FINGERPRINT set installs only a bundle signed by that key", () => {
+    const pin = agentKeyFingerprint(key.publicKey);
+    expect(runShSegment(withKey, stage(signed), pin)).toMatchObject({ status: 0, installed: true });
+    // A web app that swapped in its own key and signed with it.
+    const swapped: InstallInput = { webUrl: web, signing: { publicKeys: [other.publicKey], allowUnsigned: false } };
+    const forged = runShSegment(swapped, stage(signAgentManifest(other.privateKey, fields)), pin);
+    expect(forged).toMatchObject({ status: 1, installed: false });
+    expect(forged.stderr).toContain("not the key you pinned");
+    // Without the pin the swapped key is taken: the pin is what a Member adds to catch it.
+    expect(runShSegment(swapped, stage(signAgentManifest(other.privateKey, fields)))).toMatchObject({ status: 0, installed: true });
+    // A pin means signed, even from a web app on localhost.
+    expect(runShSegment({ webUrl: "http://localhost:3000" }, stage(unsigned), pin)).toMatchObject({ status: 1, installed: false });
+  });
+
   /** The same segment of install.ps1, run by Windows PowerShell. */
-  function runPs1Segment(input: InstallInput, dir: string) {
+  function runPs1Segment(input: InstallInput, dir: string, pinned?: string) {
     const script = installPs1(input);
     const start = script.indexOf("$Utf8 = New-Object");
     const endMarker = 'Say "$Verified"';
@@ -164,7 +206,7 @@ ${other.publicKey.trim()}`);
       file,
       `$ErrorActionPreference = "Stop"\nfunction Say($text) { Write-Output $text }\n$Tmp = '${dir}'\n$Node = '${process.execPath}'\n$Agent = '${installed}'\ntry {\n${segment}\n} catch { Write-Output "error: $($_.Exception.Message)"; exit 1 }\n`,
     );
-    const result = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file], { encoding: "utf8" });
+    const result = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file], { encoding: "utf8", env: pinEnv(pinned) });
     return { ...result, installed: existsSync(installed) };
   }
 
@@ -179,5 +221,14 @@ ${other.publicKey.trim()}`);
       expect(bad.stdout).toContain("nothing was installed");
     }
     expect(readFileSync(join(stage(signed), "agent.json"), "utf8")).toContain("signature");
+  });
+
+  it.skipIf(process.platform !== "win32")("install.ps1 with CLAUDERON_AGENT_KEY_FINGERPRINT set installs only a bundle signed by that key", () => {
+    const pin = agentKeyFingerprint(key.publicKey);
+    expect(runPs1Segment(withKey, stage(signed), pin)).toMatchObject({ status: 0, installed: true });
+    const swapped: InstallInput = { webUrl: web, signing: { publicKeys: [other.publicKey], allowUnsigned: false } };
+    const forged = runPs1Segment(swapped, stage(signAgentManifest(other.privateKey, fields)), pin);
+    expect(forged).toMatchObject({ status: 1, installed: false });
+    expect(runPs1Segment(swapped, stage(signAgentManifest(other.privateKey, fields)))).toMatchObject({ status: 0, installed: true });
   });
 });

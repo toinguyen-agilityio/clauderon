@@ -75,18 +75,26 @@ export function checkInstallSigning(input: InstallInput): { publicKey: string; a
 /**
  * Checks a downloaded Agent bundle the way the Agent checks an update (ADR 0014): run with the
  * Agent's own Node as `node verify.cjs <agent.json> <agent.mjs> <public key file> <1 to accept an
- * unsigned bundle>`. It checks the SHA-256 and size, then the ed25519 signature over the text
- * `agentSignedText` makes (the same lines, so a bundle signed there verifies here), and prints
- * which key signed it. Exit 1 with the reason on stderr means: do not install.
+ * unsigned bundle> [<fingerprint to pin>]`. It checks the SHA-256 and size, then the ed25519
+ * signature over the text `agentSignedText` makes (the same lines, so a bundle signed there
+ * verifies here), and prints which key signed it. Exit 1 with the reason on stderr means: do not
+ * install.
+ *
+ * The script and its key come from this web app, so they cannot vouch for it: a Member who has the
+ * key's fingerprint from somewhere else (the release notes) sets CLAUDERON_AGENT_KEY_FINGERPRINT,
+ * and the installer then takes only a bundle signed by that key, and never an unsigned one.
  */
 export const AGENT_VERIFY_JS = `const fs = require("fs");
 const crypto = require("crypto");
-const [manifestPath, bundlePath, keyPath, allowUnsigned] = process.argv.slice(2);
+const [manifestPath, bundlePath, keyPath, allowUnsigned, pinnedArg] = process.argv.slice(2);
 const fail = (message) => { console.error(message); process.exit(1); };
+const pinned = (pinnedArg || "").trim().toLowerCase();
+if (pinned !== "" && !/^[0-9a-f]{64}$/.test(pinned)) fail("CLAUDERON_AGENT_KEY_FINGERPRINT must be the key's 64 hex digits");
 const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
 const bundle = fs.readFileSync(bundlePath);
 if (crypto.createHash("sha256").update(bundle).digest("hex") !== manifest.sha256) fail("the Agent download does not match its SHA-256");
 if (typeof manifest.signature !== "string" || manifest.signature === "") {
+  if (pinned !== "") fail("the Agent is not signed, but you pinned the key " + pinned);
   if (allowUnsigned === "1") { console.log("Agent " + manifest.version + " is an unsigned dev build"); process.exit(0); }
   fail("the Agent is not signed");
 }
@@ -108,7 +116,8 @@ try {
 } catch (error) { signedBy = null; }
 if (!signedBy) fail("the Agent's signature is not valid");
 const fingerprint = crypto.createHash("sha256").update(signedBy.export({ type: "spki", format: "der" })).digest("hex");
-console.log("Agent " + manifest.version + " is signed by key " + fingerprint);
+if (pinned !== "" && pinned !== fingerprint) fail("the Agent is signed by key " + fingerprint + ", not the key you pinned (" + pinned + ")");
+console.log("Agent " + manifest.version + " is signed by key " + fingerprint + (pinned !== "" ? ", the one you pinned" : ""));
 `;
 
 /** What the Machines page shows for macOS and Linux. */
@@ -264,7 +273,7 @@ ${publicKey}
 CLAUDERON_PUBLIC_KEY`
     : `: > "$TMP/agent.pub"`
 }
-VERIFIED=$("$NODE" "$TMP/verify.cjs" "$TMP/agent.json" "$TMP/agent.mjs" "$TMP/agent.pub" ${allowUnsigned ? 1 : 0}) || die "the Agent download was not accepted, so nothing was installed; run this again"
+VERIFIED=$("$NODE" "$TMP/verify.cjs" "$TMP/agent.json" "$TMP/agent.mjs" "$TMP/agent.pub" ${allowUnsigned ? 1 : 0} "\${CLAUDERON_AGENT_KEY_FINGERPRINT:-}") || die "the Agent download was not accepted, so nothing was installed; run this again"
 mv "$TMP/agent.mjs" "$AGENT"
 say "$VERIFIED"
 
@@ -364,7 +373,7 @@ try {
   [IO.File]::WriteAllText((Join-Path $Tmp "verify.cjs"), @'
 ${AGENT_VERIFY_JS}'@, $Utf8)
   [IO.File]::WriteAllText((Join-Path $Tmp "agent.pub"), ${publicKey ? `@'\n${publicKey}\n'@` : `""`}, $Utf8)
-  $Verified = & $Node (Join-Path $Tmp "verify.cjs") (Join-Path $Tmp "agent.json") (Join-Path $Tmp "agent.mjs") (Join-Path $Tmp "agent.pub") ${allowUnsigned ? 1 : 0}
+  $Verified = & $Node (Join-Path $Tmp "verify.cjs") (Join-Path $Tmp "agent.json") (Join-Path $Tmp "agent.mjs") (Join-Path $Tmp "agent.pub") ${allowUnsigned ? 1 : 0} "$env:CLAUDERON_AGENT_KEY_FINGERPRINT"
   if ($LASTEXITCODE -ne 0) { throw "the Agent download was not accepted, so nothing was installed; run this again" }
   Move-Item -Force (Join-Path $Tmp "agent.mjs") $Agent
   Say "$Verified"

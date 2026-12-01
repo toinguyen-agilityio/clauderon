@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { generateAgentSigningKey } from "@clauderon/protocol";
+import { agentSignedText, generateAgentSigningKey, signAgentManifest, verifyAgentManifest } from "@clauderon/protocol";
 import { describe, expect, it } from "vitest";
-import { signBundleDir, verifySignedDir } from "../src/release-signing";
+import { signBundleDir, verifySignedDir } from "../scripts/release-signing.mjs";
 
 // Release signing (ADR 0014): CI signs the built bundle into signed/, and anyone can check that
 // directory against the committed public key.
@@ -128,5 +128,25 @@ describe("rotating the signing key (ADR 0014)", () => {
     const { dir } = await built(next.publicKey);
     const outDir = await out();
     expect(await signBundleDir({ distDir: dir, outDir, privateKeyPem: next.privateKey, publicKeyPem: next.publicKey })).toMatchObject({ ok: true });
+  });
+});
+
+// The signing script uses only Node's own modules, so the job that holds the key installs nothing
+// (it cannot import protocol). It repeats the signed text; these keep the two from drifting apart.
+describe("the signing script and protocol agree on the signature (ADR 0014)", () => {
+  it("signs what protocol's verifier accepts, and verifies what protocol's signer signs", async () => {
+    const { dir } = await built();
+    const outDir = await out();
+    const signed = await signBundleDir({ distDir: dir, outDir, privateKeyPem: key.privateKey, publicKeyPem: key.publicKey });
+    expect(signed.ok).toBe(true);
+    const manifest = JSON.parse(await readFile(join(outDir, "agent.json"), "utf8"));
+    expect(verifyAgentManifest(key.publicKey, manifest)).toBe(true);
+    expect(agentSignedText(manifest)).toBe(["clauderon-agent-bundle-v1", manifest.version, String(manifest.seq), manifest.sha256, String(manifest.size)].join("\n"));
+
+    // The other way: protocol signs the same fields over the bundle, and the script's check accepts it.
+    const bundle = await readFile(join(outDir, "agent.mjs"), "utf8");
+    const byProtocol = signAgentManifest(key.privateKey, { version: manifest.version, seq: manifest.seq, sha256: sha(bundle), size: Buffer.byteLength(bundle) });
+    await writeFile(join(outDir, "agent.json"), JSON.stringify(byProtocol));
+    expect(await verifySignedDir(outDir, key.publicKey)).toMatchObject({ ok: true });
   });
 });

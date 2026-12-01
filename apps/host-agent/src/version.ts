@@ -12,7 +12,7 @@ declare const __OPEN_PR_SCRIPT__: string | undefined;
 /** The bundle's build number (seconds), which only grows: an update must be newer (ADR 0014). Null when running from source. */
 export const SEQ: number | null = typeof __AGENT_SEQ__ === "number" ? __AGENT_SEQ__ : null;
 
-/** The team's public signing key (PEM) the bundle was built with. Null for a build made without one, which takes no update from anywhere but localhost. */
+/** The team's public signing key (PEM) a release build carries. Null in a local build, which takes only an unsigned bundle from localhost and carries no key an attacker could lean on. */
 export const PUBLIC_KEY: string | null = typeof __AGENT_PUBLIC_KEY__ === "string" && __AGENT_PUBLIC_KEY__.trim() !== "" ? __AGENT_PUBLIC_KEY__ : null;
 
 /** The bundle's build id, or null when running from source. */
