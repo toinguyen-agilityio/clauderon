@@ -28,6 +28,15 @@ describe("formatTime", () => {
     expect(ago(new Date("2026-11-26T02:14:50Z"), now)).toBe("just now");
     expect(ago(new Date("2026-11-26T02:12:00Z"), now)).toBe("3 min ago");
   });
+
+  it("promotes a time that rounds up to the next unit", () => {
+    const now = new Date("2026-11-26T02:15:00Z");
+    const ageSeconds = (s: number) => new Date(now.getTime() - s * 1000);
+    expect(ago(ageSeconds(3569), now)).toBe("59 min ago");
+    expect(ago(ageSeconds(3570), now)).toBe("1 h ago");
+    expect(ago(ageSeconds(84599), now)).toBe("23 h ago");
+    expect(ago(ageSeconds(84600), now)).toBe("1 d ago");
+  });
 });
 
 describe("appVersion", () => {
