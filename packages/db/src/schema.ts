@@ -346,6 +346,11 @@ export const flowNode = pgTable("flow_node", {
   label: text("label"),
   extraInstructions: text("extra_instructions").notNull().default(""),
   enabledOptionalOutputs: jsonb("enabled_optional_outputs").$type<string[]>().notNull().default([]),
+  /**
+   * The placement of this Flow whose Claude session this one continues (ADR 0015); null starts fresh.
+   * No foreign key: a save replaces every placement at once, and validation reports a missing source.
+   */
+  sessionFromFlowNodeId: uuid("session_from_flow_node_id"),
   x: real("x").notNull().default(0),
   y: real("y").notNull().default(0),
 });
@@ -478,6 +483,8 @@ export const attempt = pgTable("attempt", {
   turns: jsonb("turns").$type<Turn[]>(),
   claudeSessionId: text("claude_session_id"),
   retryContext: jsonb("retry_context"),
+  /** The Attempt whose Claude session this one forked (ADR 0015); null when it started a fresh session. */
+  sessionSourceAttemptId: uuid("session_source_attempt_id"),
   /** Left out of the current pass by a later Retry (RUN-7); still shown on the Run page. */
   superseded: boolean("superseded").notNull().default(false),
 });

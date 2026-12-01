@@ -27,7 +27,7 @@ export async function loadFlow(db: Db, flowId: string): Promise<Flow> {
   const nodes = await db.select().from(flowNode).where(eq(flowNode.flowId, flowId));
   const edges = await db.select().from(flowEdge).where(eq(flowEdge.flowId, flowId));
   return {
-    nodes: nodes.map((n) => ({ id: n.id, nodeId: n.nodeId, x: n.x, y: n.y, enabledOptionalOutputs: n.enabledOptionalOutputs })),
+    nodes: nodes.map((n) => ({ id: n.id, nodeId: n.nodeId, x: n.x, y: n.y, enabledOptionalOutputs: n.enabledOptionalOutputs, sessionFrom: n.sessionFromFlowNodeId })),
     edges: edges.map((e) => ({
       id: e.id,
       fromFlowNodeId: e.fromFlowNodeId,
@@ -64,6 +64,7 @@ export async function buildFlowSnapshot(db: Db, flowId: string): Promise<FlowSna
       model: (CLAUDE_MODELS as readonly string[]).includes(n.model ?? "") ? (n.model as ClaudeModel) : null,
       maxTurns: n.maxTurns,
       grillExit: (GRILL_EXITS as readonly string[]).includes(n.grillExit ?? "") ? (n.grillExit as GrillExit) : null,
+      sessionFrom: placement.sessionFromFlowNodeId,
       x: placement.x,
       y: placement.y,
     })),
@@ -211,6 +212,7 @@ export async function cloneFlow(db: Db, orgId: string, flowId: string, actorEmai
         .returning({ id: flowNode.id });
       ids.set(p.id, made!.id);
     }
+    await linkSessionSources(tx, placements.map((p) => ({ id: ids.get(p.id)!, sessionFrom: p.sessionFromFlowNodeId })), ids);
     const edges = await tx.select().from(flowEdge).where(eq(flowEdge.flowId, flowId));
     for (const e of edges) {
       await tx.insert(flowEdge).values({
@@ -257,6 +259,8 @@ export type PlacementInput = {
   label: string | null;
   extraInstructions: string;
   enabledOptionalOutputs: string[];
+  /** Another placement of the same Flow, by id (ADR 0015). */
+  sessionFrom?: string | null;
   x: number;
   y: number;
 };
@@ -281,6 +285,7 @@ export async function loadFlowDetail(db: Db, orgId: string, flowId: string) {
       label: n.label,
       extraInstructions: n.extraInstructions,
       enabledOptionalOutputs: n.enabledOptionalOutputs,
+      sessionFrom: n.sessionFromFlowNodeId,
       x: n.x,
       y: n.y,
     })),
@@ -317,6 +322,8 @@ export async function saveFlow(db: Db, orgId: string, flowId: string, input: Flo
       const taken = await tx.select({ id: flowNode.id }).from(flowNode).where(and(inArray(flowNode.id, ids), ne(flowNode.flowId, flowId)));
       if (taken.length > 0) return { ok: false, reason: "bad-ids" };
     }
+    // A continued session names another placement of this same Flow (ADR 0015).
+    if (input.nodes.some((n) => n.sessionFrom && !ids.includes(n.sessionFrom))) return { ok: false, reason: "bad-ids" };
 
     await tx.delete(flowNode).where(eq(flowNode.flowId, flowId)); // edges go with them
     for (const n of input.nodes) {
@@ -327,6 +334,7 @@ export async function saveFlow(db: Db, orgId: string, flowId: string, input: Flo
         label: n.label,
         extraInstructions: n.extraInstructions,
         enabledOptionalOutputs: n.enabledOptionalOutputs,
+        sessionFromFlowNodeId: n.sessionFrom ?? null,
         x: n.x,
         y: n.y,
       });
@@ -351,7 +359,7 @@ export type ImportFlowPlan = {
   name: string;
   /** Each Node the file uses: an existing library Node to reuse, or a new definition to create. */
   nodes: { ref: string; existingId: string | null; definition: NodeDefinition }[];
-  placements: { id: string; node: string; label: string | null; extraInstructions: string; enabledOptionalOutputs: string[]; x: number; y: number }[];
+  placements: { id: string; node: string; label: string | null; extraInstructions: string; enabledOptionalOutputs: string[]; sessionFrom?: string | null; x: number; y: number }[];
   edges: { from: string; output: string; to: string; input: string }[];
 };
 
@@ -384,10 +392,22 @@ export async function importFlow(db: Db, orgId: string, plan: ImportFlowPlan, ac
         .returning({ id: flowNode.id });
       placementIds.set(p.id, made!.id);
     }
+    await linkSessionSources(tx, plan.placements.map((p) => ({ id: placementIds.get(p.id)!, sessionFrom: p.sessionFrom ?? null })), placementIds);
     for (const e of plan.edges) {
       await tx.insert(flowEdge).values({ flowId: created!.id, fromFlowNodeId: placementIds.get(e.from)!, fromOutput: e.output, toFlowNodeId: placementIds.get(e.to)!, toInput: e.input });
     }
     const version = await recordFlowVersion(tx, { flowId: created!.id, kind: "import", actorEmail, now });
     return { id: created!.id, name: created!.name, createdNodes, versionId: version!.id };
   });
+}
+
+/**
+ * Points each copied placement at the copy of the placement whose session it continues (ADR 0015),
+ * once every copy has its new id. A source that was not copied leaves the copy starting fresh.
+ */
+export async function linkSessionSources(tx: Db, placements: readonly { id: string; sessionFrom: string | null }[], newIds: ReadonlyMap<string, string>): Promise<void> {
+  for (const p of placements) {
+    const source = p.sessionFrom ? newIds.get(p.sessionFrom) : undefined;
+    if (source) await tx.update(flowNode).set({ sessionFromFlowNodeId: source }).where(eq(flowNode.id, p.id));
+  }
 }

@@ -464,6 +464,11 @@ export type AttemptEnd = {
   outputs?: readonly OutputValue[];
 };
 
+/** Records the Attempt whose Claude session this one forked (ADR 0015), or null when it starts fresh after all. */
+export async function setAttemptSessionSource(db: Db, attemptId: string, sourceAttemptId: string | null): Promise<void> {
+  await db.update(attempt).set({ sessionSourceAttemptId: sourceAttemptId }).where(eq(attempt.id, attemptId));
+}
+
 /** Ends a running Attempt with its Outputs; returns false if it had already ended. */
 export async function finishAttempt(db: Db, attemptId: string, end: AttemptEnd): Promise<boolean> {
   return db.transaction(async (tx) => {
