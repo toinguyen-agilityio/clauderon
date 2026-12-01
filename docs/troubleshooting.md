@@ -54,7 +54,7 @@ From a clone: `pnpm --filter @clauderon/host-agent start doctor`.
 | Symptom or Doctor check | Cause | Fix |
 | --- | --- | --- |
 | Installer stops: git or gh missing | Required tools are not installed | Run the install command it prints, then the installer again |
-| `/agent/agent.mjs` or `/agent/agent.json` returns 404 "the Agent bundle is not built" | The web app has no bundle | `pnpm --filter @clauderon/host-agent build` (production images build it), or set `AGENT_BUNDLE_DIR` |
+| `/agent/agent.mjs` or `/agent/agent.json` returns 404 "the Agent bundle is not built" | The web app has no bundle | Locally: `pnpm --filter @clauderon/host-agent build`, or set `AGENT_BUNDLE_DIR`. Deployed: the release branch was not signed. Run *Sign the Agent* on it (ADR 0014) |
 | Install command and pairing links point at `https://localhost:10000` | `AUTH_URL` is not set behind Render's proxy | Set `AUTH_URL` on `clauderon-web` to its public `https://` URL and redeploy |
 | Pairing code expired | Codes live 10 minutes | Run `pair` or the installer again |
 | `POST /pair` answers 503 "too many pending pairings" | Too many codes waiting for approval | Approve or wait for the pending ones to expire, then try again |

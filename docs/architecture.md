@@ -60,7 +60,7 @@ Internal packages export TypeScript source (`./src/index.ts`) and have no build 
 
 ### Pairing a Machine
 
-1. The installer (`/agent/install.sh` or `install.ps1`) downloads Node 22 and `/agent/agent.mjs`, checks both against their SHA-256, then runs `pair`.
+1. The installer (`/agent/install.sh` or `install.ps1`) downloads Node 22 and `/agent/agent.mjs`, checks Node against its SHA-256 and the Agent against its signature by the team's key (ADR 0014), then runs `pair`.
 2. The Agent creates a random token and sends only its SHA-256 to `POST /pair` on the Gateway, which returns a short code and an approve URL.
 3. The Member opens `/pair?code=…` on the web app and approves on the Machines page. The pairing's token hash becomes the Member's `machine.token_hash`.
 4. The Agent polls `GET /pair/<id>` until approved, then connects to `/agent` with `Authorization: Bearer <token>`.
@@ -77,8 +77,9 @@ Internal packages export TypeScript source (`./src/index.ts`) and have no build 
 3. The Run engine starts queued Runs up to the Machine's **Slots** (default 2). It asks the Agent to prepare a worktree (`workspace.prepare`), then runs the Flow's Nodes one at a time in topological order (`node.run`), recording an `attempt` per Node.
 4. The Agent streams `node.log`, `node.usage` and `node.turns`; the Gateway masks known token patterns, stores `log_chunk` rows and forwards them to subscribed browsers. `node.result` carries the Node's typed Outputs.
 5. A Human Node (Approve or Grill), or an Agent Node that reached its turn limit, puts the Run in `waiting_for_human` with a `human_request`. It shows in **Needs you**; the response is a `run.resume` command.
-6. A failed Node fails the Run; a Member retries from a chosen Node ([ADR 0002](adr/0002-flows-are-typed-dags-run-sequentially.md)). If the Machine's heartbeat stops for 30 seconds, running Runs become `interrupted`.
-7. The final Nodes push the branch and open the pull request with the Starter's `gh` login. The web app refreshes pull request state from GitHub at most once a minute.
+6. Each Agent and Grill Node runs a fresh Claude session, unless its placement names an earlier Agent or Grill Node to continue: the Run engine then sends `node.run` with that Node's session and `forkSession`, and the Agent runs `claude --resume <session> --fork-session`, so the Node starts with the earlier Node's context in a session of its own. An older Agent, or a session Claude Code no longer has, gets a fresh prompt instead ([ADR 0015](adr/0015-an-agent-node-can-continue-an-earlier-nodes-session.md)).
+7. A failed Node fails the Run; a Member retries from a chosen Node ([ADR 0002](adr/0002-flows-are-typed-dags-run-sequentially.md)). If the Machine's heartbeat stops for 30 seconds, running Runs become `interrupted`.
+8. The final Nodes push the branch and open the pull request with the Starter's `gh` login. The web app refreshes pull request state from GitHub at most once a minute.
 
 Run states: `queued`, `running`, `waiting_for_human`, `succeeded`, `failed`, `interrupted`, `cancelled`. A Ticket has at most one Run that is not `succeeded` or `cancelled`.
 
@@ -88,7 +89,7 @@ Files attached when starting a plan or summary Run (`POST /api/flows/{id}/start`
 
 ### Agent updates
 
-The web app serves `/agent/agent.json` (version and SHA-256) and `/agent/agent.mjs`. Agents compare on (re)connect and replace themselves; `machine.updateAgent` asks one to do it now.
+The web app serves `/agent/agent.json` (version, build number `seq`, SHA-256 and `signature`) and `/agent/agent.mjs`: the bundle CI signed for the release, from `apps/host-agent/signed/`. Agents compare on (re)connect and replace themselves, but only with a bundle signed by the key built into them and newer than their own (ADR 0014); `machine.updateAgent` asks one to do it now.
 
 ## Integrations
 

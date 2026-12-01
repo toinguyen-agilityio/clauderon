@@ -4,9 +4,10 @@ Branch flow: feature and fix PRs go into `staging`. A release is a branch `relea
 
 Before `gh pr create` from a `release/*` branch into `main`:
 
-1. Run `pnpm features:build` to refresh `docs/features.json`, and `graphify update .` (code only; no LLM, no API key).
-2. If `docs/features.json` changed, commit it as `chore(features): refresh features.json`. If `graphify-out/graph.json` or `graphify-out/GRAPH_REPORT.md` changed, commit just those two files as `chore(graph): refresh repo graph`.
-3. Then create the PR.
+1. Sign the Agent (ADR 0014): run the workflow *Sign the Agent* on the branch (`gh workflow run agent-sign.yml --ref release/v<version>`), ask a reviewer of the `agent-signing` environment to approve it, then `git pull` the `chore(host-agent): sign the Agent bundle` commit it adds. The pull request into `main` fails its *Signed Agent* check without it.
+2. Run `pnpm features:build` to refresh `docs/features.json`, and `graphify update .` (code only; no LLM, no API key).
+3. If `docs/features.json` changed, commit it as `chore(features): refresh features.json`. If `graphify-out/graph.json` or `graphify-out/GRAPH_REPORT.md` changed, commit just those two files as `chore(graph): refresh repo graph`.
+4. Then create the PR.
 
 Do not refresh or commit the graph on any other branch. (`docs/features.json` is also refreshed on feature branches when a change adds, removes or moves a feature: edit `packages/features/features.map.json`, then run `pnpm features:build`; CI fails when it is stale.)
 

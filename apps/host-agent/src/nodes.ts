@@ -23,6 +23,8 @@ const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
 
 /** What Claude Code prints when `--resume` names a session it does not know. */
 export const UNKNOWN_SESSION = /no conversation found|session[^\n]*(not found|does not exist|unknown)|invalid session/i;
+/** A Claude Code too old to fork a session (ADR 0015): the Node starts fresh instead, as for a session that is gone. */
+export const NO_FORK = /unknown option '--fork-session'/i;
 
 /** Splits streamed text into lines, holding a partial line until it ends. */
 export class Lines {
@@ -234,7 +236,7 @@ export async function runNode(
       const errors = new ClaudeErrorWatch();
       const recorder = new TurnRecorder(hide, run.worktreePath);
       const watch = (line: string) => {
-        if (run.resumeSessionId && !unknownSession && UNKNOWN_SESSION.test(line)) unknownSession = line.trim();
+        if (run.resumeSessionId && !unknownSession && (UNKNOWN_SESSION.test(line) || (run.forkSession && NO_FORK.test(line)))) unknownSession = line.trim();
       };
       const stdout = new Lines((line) => {
         // A stream-json event carries the session id and Claude's own text, which
@@ -254,7 +256,7 @@ export async function runNode(
         errors.stderr(line);
         log("stderr", line);
       });
-      exitCode = await start(claudeCommand({ resumeSessionId: run.resumeSessionId, model: run.model, maxTurns: run.maxTurns }), { ...env, ...CLAUDE_ENV, CLAUDERON_PROMPT_FILE: promptFile }, (stream, text) =>
+      exitCode = await start(claudeCommand({ resumeSessionId: run.resumeSessionId, forkSession: run.forkSession, model: run.model, maxTurns: run.maxTurns }), { ...env, ...CLAUDE_ENV, CLAUDERON_PROMPT_FILE: promptFile }, (stream, text) =>
         (stream === "stdout" ? stdout : stderr).push(text),
       );
       stdout.flush();

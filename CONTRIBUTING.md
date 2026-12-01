@@ -51,11 +51,12 @@ The title is a Conventional Commit line. The body follows [the template](.github
 ## Releases
 
 1. Work out the next version (see Versions) and cut `release/v<version>` from `staging`.
-2. Refresh the repo graph on that branch (see [.claude/rules/release.md](.claude/rules/release.md)): `graphify update .`, then commit `graphify-out/graph.json` and `GRAPH_REPORT.md` as `chore(graph): refresh repo graph` if they changed.
-3. Open a pull request from the release branch into `main`, titled `chore(release): v<version>`, and merge it. The branch is deleted by the merge; `staging` is not.
-4. Tag the merge commit on `main` and publish the release: `gh release create v<version> --target <merge commit sha> --title v<version> --generate-notes --notes "<summary>"`. This creates the tag and the GitHub Release (see Release notes).
-5. Update the plain-language landing page (the Artifact linked at the top of the README; source [docs/landing-page.html](docs/landing-page.html)): add the release to "What's new" in everyday words (English and Vietnamese), update the feature statuses and the "Next" block, and republish it to the same Artifact URL. Details in [.claude/rules/release.md](.claude/rules/release.md). The release is not finished until this is done.
-6. Merge `main` back into `staging` (`chore: sync main into staging`) so the next release does not diverge.
+2. Sign the Agent on that branch: run the workflow *Sign the Agent* (Actions, or `gh workflow run agent-sign.yml --ref release/v<version>`), have a reviewer of the `agent-signing` environment approve it, and pull the commit it adds. The pull request into `main` fails its *Signed Agent* check without it (ADR 0014).
+3. Refresh the repo graph on that branch (see [.claude/rules/release.md](.claude/rules/release.md)): `graphify update .`, then commit `graphify-out/graph.json` and `GRAPH_REPORT.md` as `chore(graph): refresh repo graph` if they changed.
+4. Open a pull request from the release branch into `main`, titled `chore(release): v<version>`, and merge it. The branch is deleted by the merge; `staging` is not.
+5. Tag the merge commit on `main` and publish the release: `gh release create v<version> --target <merge commit sha> --title v<version> --generate-notes --notes "<summary>"`. This creates the tag and the GitHub Release (see Release notes).
+6. Update the plain-language landing page (the Artifact linked at the top of the README; source [docs/landing-page.html](docs/landing-page.html)): add the release to "What's new" in everyday words (English and Vietnamese), update the feature statuses and the "Next" block, and republish it to the same Artifact URL. Details in [.claude/rules/release.md](.claude/rules/release.md). The release is not finished until this is done.
+7. Merge `main` back into `staging` (`chore: sync main into staging`) so the next release does not diverge.
 
 ## Release notes
 

@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { diffFlow, libraryChanges, maskSnapshot, type FlowChange, type FlowVersionKind, type NodeDefinition, type VersionSnapshot } from "@clauderon/core";
 import type { Db } from "./client";
-import { flowLocks, flowVisibleTo, nodeVisibleTo, type FlowLock } from "./flows";
+import { flowLocks, flowVisibleTo, linkSessionSources, nodeVisibleTo, type FlowLock } from "./flows";
 import { flow, flowEdge, flowNode, flowVersion, node, type FlowVersionDetail } from "./schema";
 
 // Flow history (issue #181): a full, masked snapshot per change, kept forever, with a
@@ -32,6 +32,7 @@ export async function buildVersionSnapshot(db: Db, flowId: string): Promise<Vers
       definition: { name: n.name, kind: n.kind, instructions: n.instructions, command: n.command, inputs: n.inputs as NodeDefinition["inputs"], outputs: n.outputs as NodeDefinition["outputs"] },
       extraInstructions: p.extraInstructions,
       enabledOptionalOutputs: p.enabledOptionalOutputs,
+      sessionFrom: p.sessionFromFlowNodeId,
       x: p.x,
       y: p.y,
     })),
@@ -178,6 +179,7 @@ async function insertGraph(tx: Db, flowId: string, snapshot: VersionSnapshot, li
       .returning({ id: flowNode.id });
     placementIds.set(p.id, made!.id);
   }
+  await linkSessionSources(tx, snapshot.nodes.map((p) => ({ id: placementIds.get(p.id)!, sessionFrom: p.sessionFrom ?? null })), placementIds);
   for (const e of snapshot.edges) {
     await tx.insert(flowEdge).values({
       ...(freshIds ? {} : { id: e.id }),

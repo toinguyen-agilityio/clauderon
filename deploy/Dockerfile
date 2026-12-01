@@ -17,7 +17,10 @@ CMD ["pnpm", "--filter", "@clauderon/gateway", "start"]
 
 FROM workspace AS web
 ENV NODE_ENV=production
-# The web app serves the Agent as one file to installers and updating Agents (ADR 0007).
-RUN pnpm --filter @clauderon/host-agent build && pnpm --filter @clauderon/web build
+# The web app serves the Agent as one file to installers and updating Agents (ADR 0007). It does
+# not build it: the bundle is built and signed on CI with a key this image never has, committed
+# to apps/host-agent/signed/ on the release branch, and copied in with the rest of the repository
+# (ADR 0014). Without it the web app serves no Agent at all.
+RUN pnpm --filter @clauderon/web build
 EXPOSE 3000
 CMD ["pnpm", "--filter", "@clauderon/web", "start"]

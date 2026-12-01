@@ -5,7 +5,7 @@ import type { Payload } from "@clauderon/protocol";
 import { settle } from "@clauderon/testing";
 import { TOKEN_GUIDANCE, claudeCommand, parseClaudeLine } from "../src/claude";
 import { registerLoginHandlers } from "../src/logins";
-import { registerNodeHandlers } from "../src/nodes";
+import { NO_FORK, UNKNOWN_SESSION, registerNodeHandlers } from "../src/nodes";
 import { registerWorkspaceHandlers } from "../src/workspace";
 import { FakeLink, FakeSystem, gate } from "./fakes";
 
@@ -456,6 +456,18 @@ describe("claudeCommand (#218)", () => {
     expect(TOKEN_GUIDANCE).not.toContain("'");
     expect(claudeCommand()).toContain(`--append-system-prompt '${TOKEN_GUIDANCE}'`);
     expect(claudeCommand({ resumeSessionId: "sess-1" })).toMatch(/--resume 'sess-1' --append-system-prompt '/);
+  });
+
+  it("forks a session only when asked, leaving the source as it was (ADR 0015)", () => {
+    expect(claudeCommand({ resumeSessionId: "sess-1", forkSession: true })).toMatch(/--resume 'sess-1' --fork-session --append-system-prompt '/);
+    expect(claudeCommand({ forkSession: true })).not.toContain("--fork-session");
+  });
+
+  it("knows Claude Code's answers to a missing session and to a missing fork flag (ADR 0015)", () => {
+    // Texts seen in the spike, docs/specs/notes/claude-fork-session.md.
+    expect(UNKNOWN_SESSION.test("No conversation found with session ID: 11111111-2222-3333-4444-555555555555")).toBe(true);
+    expect(NO_FORK.test("error: unknown option '--fork-session'")).toBe(true);
+    expect(NO_FORK.test("error: unknown option '--model'")).toBe(false);
   });
 
   it("passes the Node's model and turn limit, cleaned", () => {

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   CONTEXT_WRITING,
+  FORK_PREAMBLE,
+  agentSupportsFork,
+  buildForkPrompt,
+  ownUsage,
+  sessionSource,
   MASK,
   RETRY_RESUME_MAX_CONTEXT,
   RETRY_RESUME_WINDOW_MS,
@@ -207,5 +212,55 @@ describe("retry resume and context (#218)", () => {
     expect(prompt).toContain("## Result");
     expect(prompt).toContain(`context: ${CONTEXT_WRITING}`);
     expect(buildAgentPrompt({ instructions: "Do it.", placementInstructions: "", batchInstructions: "", inputs: [], outputs: ["summary"] })).not.toContain(CONTEXT_WRITING);
+  });
+});
+
+describe("continued sessions (ADR 0015)", () => {
+  const parts = {
+    instructions: "Make the change.",
+    placementInstructions: "Follow the plan you wrote.",
+    inputs: [{ name: "plan", value: "1. Do it" }],
+    outputs: ["branch", "summary"],
+    retryContext: null,
+  };
+
+  it("tells the forked session the earlier step is done, then gives this step and its contract", () => {
+    const prompt = buildForkPrompt(parts);
+    expect(prompt.startsWith(FORK_PREAMBLE)).toBe(true);
+    expect(prompt).toContain("## Your step\n\nMake the change.");
+    expect(prompt).toContain("Extra instructions for this step:\nFollow the plan you wrote.");
+    expect(prompt).toContain("## plan\n\n1. Do it");
+    expect(prompt).toContain('"summary"');
+    expect(prompt).not.toContain(REPO_GUIDANCE);
+  });
+
+  it("continues the latest succeeded Attempt of the source that kept a session", () => {
+    const attempts = [
+      { id: "a1", flowNodeId: "plan", state: "succeeded", claudeSessionId: "s1" },
+      { id: "a2", flowNodeId: "plan", state: "succeeded", claudeSessionId: "s2" },
+      { id: "a3", flowNodeId: "plan", state: "failed", claudeSessionId: "s3" },
+    ];
+    expect(sessionSource({ sessionFrom: "plan", kind: "agent" }, attempts)).toEqual({ attemptId: "a2", sessionId: "s2" });
+    expect(sessionSource({ sessionFrom: null, kind: "agent" }, attempts)).toBeNull();
+    expect(sessionSource({ sessionFrom: "plan", kind: "command" }, attempts)).toBeNull();
+    expect(sessionSource({ sessionFrom: "plan", kind: "agent" }, [{ id: "a1", flowNodeId: "plan", state: "succeeded", claudeSessionId: null }])).toBeNull();
+  });
+
+  it("counts only a forked session's own tokens, without the sessions it came from", () => {
+    // Cache and output figures from a real Run: Fix forked Debug's session, PR forked Fix's (docs/specs/notes/claude-fork-session.md).
+    const debug = { inputTokens: 586_642, outputTokens: 6_372, cacheCreationTokens: 63_174, cacheReadTokens: 523_448 };
+    const fixReported = { inputTokens: 1_030_387, outputTokens: 10_439, cacheCreationTokens: 76_266, cacheReadTokens: 951_743 };
+    const fix = ownUsage(fixReported, [debug]);
+    expect(fix).toEqual({ inputTokens: 443_745, outputTokens: 4_067, cacheCreationTokens: 13_092, cacheReadTokens: 428_295 });
+    const prReported = { inputTokens: 1_457_905, outputTokens: 13_966, cacheCreationTokens: 87_844, cacheReadTokens: 1_367_673 };
+    expect(ownUsage(prReported, [fix, debug])).toMatchObject({ outputTokens: 3_527, cacheCreationTokens: 11_578, cacheReadTokens: 415_930 });
+    expect(ownUsage({ inputTokens: 5, outputTokens: 1 }, [debug])).toEqual({ inputTokens: 0, outputTokens: 0 });
+    expect(ownUsage(fixReported, [])).toEqual(fixReported);
+  });
+
+  it("forks only on an Agent new enough", () => {
+    expect(agentSupportsFork("0.7.0+abc")).toBe(true);
+    expect(agentSupportsFork("0.6.0+abc")).toBe(false);
+    expect(agentSupportsFork(null)).toBe(false);
   });
 });

@@ -26,7 +26,7 @@ Values below are examples. Generate every secret with `openssl rand -base64 32` 
 | `GATEWAY_URL` | web | Yes outside localhost | `ws://localhost:4000` | The Gateway's WebSocket URL as browsers and Agents reach it (`wss://…` in production). Agents learn it from `GET /api/agent-config` when they pair. |
 | `GATEWAY_PORT` | gateway | No | `4000` | Port the Gateway listens on (`10000` on Render). |
 | `WEB_URL` | gateway | No | `AUTH_URL` | Public web URL used in the approve links the Gateway returns to pairing Agents. |
-| `AGENT_BUNDLE_DIR` | web | No | `../host-agent/dist` (relative to `apps/web`) | Folder with the built `agent.mjs` and `agent.json` that `/agent/*` serves. |
+| `AGENT_BUNDLE_DIR` | web | No | `../host-agent/signed`, else `../host-agent/dist` (relative to `apps/web`) | Folder with the built `agent.mjs` and `agent.json` that `/agent/*` serves. `signed` is the bundle CI signed for the release (ADR 0014); `dist` is a local, unsigned build that Agents and installers take only from a web app on localhost. |
 | `AGENT_HOME_NAME` | web | No | `.clauderon-dev` under `next dev`, else `.clauderon` | Folder under the Member's home that this web app's install script installs the Agent into. |
 | `APP_VERSION` | web | No | unset (no version shown) | Release tag shown in the sidebar. `deploy/deploy.sh` sets it from the latest git tag. |
 | `TEST_DATABASE_URL` | tests | For tests | — | Postgres server where each test file creates and drops its own database. |

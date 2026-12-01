@@ -6,3 +6,4 @@ export * from "./socket";
 export * from "./ticket";
 export * from "./browser";
 export * from "./agent-dist";
+export * from "./agent-signing";

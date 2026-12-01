@@ -1,0 +1,24 @@
+name: Signed Agent
+
+# ADR 0014: a release must carry the Agent bundle that "Sign the Agent" signed. This checks, on
+# every pull request into main (a release), that apps/host-agent/signed/ is there, matches its
+# manifest, carries the committed public key and is signed by that key. It needs no secret, and
+# installs nothing: the check is plain Node.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  signed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node apps/host-agent/scripts/sign.mjs --verify

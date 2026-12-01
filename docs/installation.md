@@ -88,7 +88,7 @@ pnpm --filter @clauderon/host-agent start doctor
 
 The Agent's commands are `pair <url>`, `run` (or `start`), `doctor`, `install-service`, `uninstall-service` and `help` (`apps/host-agent/src/main.ts`). From a clone, the Agent keeps its state in `~/.clauderon` unless `CLAUDERON_HOME` says otherwise.
 
-The one-line installer on the Machines page (`/agent/install.sh`, `/agent/install.ps1`) needs a built bundle, `pnpm --filter @clauderon/host-agent build`. Under `next dev` it installs into `~/.clauderon-dev` (`AGENT_HOME_NAME`), so a development Agent and a production Agent can share one computer.
+The one-line installer on the Machines page (`/agent/install.sh`, `/agent/install.ps1`) needs a bundle: a local build, `pnpm --filter @clauderon/host-agent build` (unsigned, accepted only from a web app on localhost), or the signed one a release carries in `apps/host-agent/signed/`. Under `next dev` it installs into `~/.clauderon-dev` (`AGENT_HOME_NAME`), so a development Agent and a production Agent can share one computer. The installer checks the Agent's signature and prints the key's fingerprint; to take only a bundle signed by a key you know, set `CLAUDERON_AGENT_KEY_FINGERPRINT` to the fingerprint from the release notes before the command (ADR 0014).
 
 ## Try a Flow
 
@@ -109,7 +109,8 @@ Run from the repository root.
 | `pnpm db:migrate` | Apply Drizzle migrations (needs `DATABASE_URL` in the shell) |
 | `pnpm db:seed` | Apply migrations, then seed the sample Nodes and Flows |
 | `pnpm --filter @clauderon/db generate` | Generate a migration after editing `packages/db/src/schema.ts` |
-| `pnpm --filter @clauderon/host-agent build` | Bundle the Agent into `apps/host-agent/dist` (`agent.mjs`, `agent.json`) |
+| `pnpm --filter @clauderon/host-agent build` | Bundle the Agent into `apps/host-agent/dist` (`agent.mjs`, `agent.json`), unsigned |
+| `pnpm --filter @clauderon/host-agent sign --verify` | Check the signed bundle in `apps/host-agent/signed` against `signing/agent-signing.pub` (CI signs it for a release, ADR 0014) |
 | `pnpm --filter @clauderon/gateway test` | Tests of one package |
 | `pnpm --filter @clauderon/core exec vitest run src/flow` | One test file or name filter |
 | `pnpm features:build` | Regenerate `docs/features.json` from `packages/features/features.map.json` |
