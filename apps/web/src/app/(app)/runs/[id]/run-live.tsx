@@ -173,6 +173,14 @@ export function RunLive({
                       <dd style={{ color: "var(--fail)" }}>{attempt.error}</dd>
                     </>
                   )}
+                  {attempt.session && (
+                    <>
+                      <dt>Session</dt>
+                      <dd className={attempt.session === "fresh" ? "faint" : undefined}>
+                        {attempt.session === "fresh" ? "Started fresh: the earlier session could not be continued" : `↻ Continued from ${attempt.session.from}, Attempt ${attempt.session.number}`}
+                      </dd>
+                    </>
+                  )}
                   {attempt.superseded && (
                     <>
                       <dt>Pass</dt>
