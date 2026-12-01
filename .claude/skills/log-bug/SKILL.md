@@ -1,5 +1,5 @@
 ---
-name: log-bug
+name: clauderon:log-bug
 description: Log a bug as a GitHub issue in this repo, in the team's format (Problem, Acceptance Criteria, How to reproduce, Out of scope). Use when the user asks to file, log or create a bug ticket, or after testing or QA turns up a bug.
 ---
 
