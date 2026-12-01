@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { CONTINUE_PROMPT, CONTINUE_TURNS, DEFAULT_MAX_TURNS, FEEDBACK_HEADING, GRILL_CONFIRM_ID, GRILL_CONFIRM_YES, RETRY_RESUME_WINDOW_MS, type FlowSnapshot } from "@clauderon/core";
+import { CONTINUE_PROMPT, CONTINUE_TURNS, DEFAULT_MAX_TURNS, FEEDBACK_HEADING, FORK_PREAMBLE, REPO_GUIDANCE, GRILL_CONFIRM_ID, GRILL_CONFIRM_YES, RETRY_RESUME_WINDOW_MS, type FlowSnapshot } from "@clauderon/core";
 import {
   attemptsOfRun,
   cancelRun,
@@ -47,6 +47,8 @@ type Script = {
   codeFails?: number;
   /** A resumed Code a change session is gone (#218). */
   resumeGone?: boolean;
+  /** Report token usage, the way Claude Code adds a forked session's source into it (ADR 0015). */
+  usage?: boolean;
   /** Don't answer node.run at all for these Node kinds, e.g. to keep a Node running. */
   hold?: (run: Payload<"node.run">) => boolean;
 };
@@ -63,6 +65,12 @@ function scriptPlanAndDeliver(agent: FakeAgent, script: Script = {}) {
   agent.respond("node.run", (run, a) => {
     if (script.hold?.(run)) return;
     const done = (payload: Omit<Payload<"node.result">, "attemptId">) => a.send("node.result", { attemptId: run.attemptId, ...payload });
+    if (script.usage && run.kind === "agent") {
+      const grill = { inputTokens: 100, outputTokens: 10, cacheCreated: 60, cacheRead: 30 };
+      const own = run.forkSession ? { inputTokens: 50, outputTokens: 15, cacheCreated: 20, cacheRead: 20 } : grill;
+      const add = (k: keyof typeof grill) => own[k] + (run.forkSession ? grill[k] : 0);
+      a.send("node.usage", { attemptId: run.attemptId, inputTokens: add("inputTokens"), outputTokens: add("outputTokens"), cacheCreated: add("cacheCreated"), cacheRead: add("cacheRead") });
+    }
     if (run.kind === "agent" && run.prompt?.includes('"questions"')) {
       if (asked < (script.grillRounds ?? 0)) {
         asked++;
@@ -412,6 +420,69 @@ describe("Retry resumes the failed session (#218)", () => {
     expect(runs[1]!.prompt).toContain("## issue");
     const attempt = (await attemptsOfRun(db, runId)).find((a) => a.id === runs[0]!.attemptId);
     expect(attempt).toMatchObject({ state: "succeeded" });
+  });
+});
+
+describe("Continued sessions (ADR 0015)", () => {
+  /** Sets the sample Plan and deliver's Code a change to continue Grill a plan's session, and the Machine's Agent version. */
+  async function continuedRun(script: Script, agentVersion = "0.7.0+fake") {
+    await db.execute(sql`
+      update flow_node c set session_from_flow_node_id = g.id
+      from flow_node g, flow f, node cn, node gn
+      where c.flow_id = f.id and g.flow_id = f.id and f.slug = 'plan-and-deliver'
+        and cn.id = c.node_id and cn.slug = 'code-a-change' and gn.id = g.node_id and gn.slug = 'grill-a-plan'`);
+    // The sample Flows outlive each test's truncate: put the sample back for the tests after this one.
+    onTestFinished(async () => {
+      await db.execute(sql`update flow_node set session_from_flow_node_id = null`);
+    });
+    const ctx = await setup();
+    await db.update(schema.machine).set({ agentVersion }).where(sql`${schema.machine.id} = ${ctx.machine.id}`);
+    scriptPlanAndDeliver(ctx.agent, script);
+    const [runId] = await ctx.start();
+    const approvePlan = await openRequest(runId!);
+    await respondToHuman(db, await acme(), approvePlan.request.id, ctx.ann.email, { decision: "approve" }, new Date());
+    await ctx.gateway.engine.resume(runId!);
+    await ctx.flush();
+    const attempts = await attemptsOfRun(db, runId!);
+    const snapshot = (await getRun(db, runId!))!.flowSnapshot as FlowSnapshot;
+    const id = (name: string) => snapshot.nodes.find((n) => n.name === name)!.id;
+    const code = attempts.find((a) => a.flowNodeId === id("Code a change"))!;
+    const grill = attempts.find((a) => a.flowNodeId === id("Grill a plan"))!;
+    const runs = ctx.agent.of("node.run").filter((r) => r.attemptId === code.id);
+    return { runs, code, grill };
+  }
+
+  it("forks the earlier Node's session with a prompt for the new step", async () => {
+    const { runs, code, grill } = await continuedRun({});
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ resumeSessionId: "sess-grill", forkSession: true });
+    expect(runs[0]!.prompt).toContain(FORK_PREAMBLE);
+    expect(runs[0]!.prompt).toContain("## plan");
+    expect(runs[0]!.prompt).not.toContain(REPO_GUIDANCE);
+    expect(code).toMatchObject({ state: "succeeded", sessionSourceAttemptId: grill.id, claudeSessionId: "sess-code" });
+  });
+
+  it("stores the forked Node's own tokens, not those of the session it forked", async () => {
+    const { code, grill } = await continuedRun({ usage: true });
+    expect(grill).toMatchObject({ inputTokens: 100, outputTokens: 10, cacheCreationTokens: 60, cacheReadTokens: 30 });
+    expect(code).toMatchObject({ inputTokens: 50, outputTokens: 15, cacheCreationTokens: 20, cacheReadTokens: 20 });
+  });
+
+  it("starts fresh on an Agent too old to fork", async () => {
+    const { runs, code } = await continuedRun({}, "0.6.0+fake");
+    expect(runs[0]!.resumeSessionId).toBeUndefined();
+    expect(runs[0]!.forkSession).toBeUndefined();
+    expect(runs[0]!.prompt).toContain("## issue");
+    expect(code.sessionSourceAttemptId).toBeNull();
+  });
+
+  it("starts fresh on the same Attempt when Claude Code cannot fork the session", async () => {
+    const { runs, code } = await continuedRun({ resumeGone: true });
+    expect(runs).toHaveLength(2);
+    expect(runs[0]).toMatchObject({ forkSession: true });
+    expect(runs[1]!.resumeSessionId).toBeUndefined();
+    expect(runs[1]!.prompt).toContain(REPO_GUIDANCE);
+    expect(code).toMatchObject({ state: "succeeded", sessionSourceAttemptId: null });
   });
 });
 
