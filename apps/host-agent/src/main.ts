@@ -21,7 +21,7 @@ import { installService, serviceInstalled, uninstallService, type ServiceSpec } 
 import type { System } from "./system";
 import { refreshToolPath } from "./tool-path";
 import { updateAgent } from "./update";
-import { BUILD, OPEN_PR_SCRIPT, VERSION } from "./version";
+import { BUILD, OPEN_PR_SCRIPT, PUBLIC_KEY, SEQ, VERSION } from "./version";
 import { registerWorkspaceHandlers } from "./workspace";
 
 const USAGE = `Clauderon Agent ${VERSION}
@@ -196,7 +196,7 @@ async function runCommand(): Promise<void> {
       setTimeout(() => void maybeUpdate(), 5 * 60_000).unref();
       return;
     }
-    const result = await updateAgent({ webUrl, current: VERSION, target: selfPath });
+    const result = await updateAgent({ webUrl, current: VERSION, currentSeq: SEQ, publicKey: PUBLIC_KEY, target: selfPath });
     if (!result.updated) {
       if (result.reason !== "up to date") log(`Agent update skipped: ${result.reason}`);
       return;

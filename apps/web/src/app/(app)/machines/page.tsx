@@ -1,7 +1,8 @@
 import Link from "../../../components/org-link";
 import { ago } from "../../../components/format";
 import { Icon } from "../../../components/icons";
-import { installCommandPs1, installCommandSh } from "../../../server/agent-install";
+import { agentKeyFingerprint } from "@clauderon/protocol";
+import { agentPublicKeys, installCommandPs1, installCommandSh } from "../../../server/agent-install";
 import { lookUpPairing, viewMachines, type MachineView } from "../../../server/machines";
 import { deps, pageWebUrl, requireOrg } from "../../../server/runtime";
 import { CmdBox } from "./cmd-box";
@@ -14,7 +15,9 @@ export const dynamic = "force-dynamic";
 export default async function MachinesPage({ searchParams }: { searchParams: Promise<{ code?: string }> }) {
   const { member, org } = await requireOrg();
   const { code } = await searchParams;
-  const [{ machines, mine }, web] = await Promise.all([viewMachines(deps(org.id), org, member), pageWebUrl()]);
+  const [{ machines, mine }, web, [publicKey]] = await Promise.all([viewMachines(deps(org.id), org, member), pageWebUrl(), agentPublicKeys()]);
+  // The key the installer checks the Agent's signature with, so a Member can compare it with what the installer prints (ADR 0014).
+  const fingerprint = publicKey ? agentKeyFingerprint(publicKey) : null;
   // The Agent opens this page with its code: show the computer, ready to approve.
   const opened = code ? await lookUpPairing(deps(org.id), member, code) : null;
   const others = machines.filter((m) => !m.mine);
@@ -27,7 +30,7 @@ export default async function MachinesPage({ searchParams }: { searchParams: Pro
       <PairMachine opened={opened.ok ? { pairing: opened.pairing, error: null } : { pairing: null, error: opened.error }} />
     </section>
   ) : (
-    <PairSteps web={web} replacing={Boolean(mine?.paired)} />
+    <PairSteps web={web} replacing={Boolean(mine?.paired)} fingerprint={fingerprint} />
   );
 
   return (
@@ -88,7 +91,7 @@ export default async function MachinesPage({ searchParams }: { searchParams: Pro
 }
 
 /** How to pair a computer: run the install command, approve it here, and the Agent keeps running. */
-function PairSteps({ web, replacing }: { web: string; replacing: boolean }) {
+function PairSteps({ web, replacing, fingerprint }: { web: string; replacing: boolean; fingerprint: string | null }) {
   return (
     <section className="card mach-pair" data-testid="pair">
       {!replacing && <h2>Connect your computer</h2>}
@@ -104,6 +107,15 @@ function PairSteps({ web, replacing }: { web: string; replacing: boolean }) {
             </span>
             <CmdBox command={installCommandPs1(web)} />
           </div>
+          {fingerprint && (
+            <span className="small faint" data-testid="agent-key-fingerprint">
+              The installer checks that the Agent was signed by the team&apos;s key and prints it. It should read{" "}
+              <span className="mono" style={{ overflowWrap: "anywhere" }}>
+                {fingerprint}
+              </span>
+              .
+            </span>
+          )}
         </li>
         <li>
           <b>Approve it on the page it opens.</b>

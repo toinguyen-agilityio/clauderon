@@ -4,8 +4,14 @@ import { z } from "zod";
 // bundled file with a manifest, the Gateway lets a paired Agent check its
 // token, and the Agent's doctor reports what its Machine is missing.
 
-/** `GET <web>/agent/agent.json`: the Agent bundle the web app serves at `<web>/agent/agent.mjs`. */
-export type AgentManifest = { version: string; sha256: string; size: number };
+/**
+ * `GET <web>/agent/agent.json`: the Agent bundle the web app serves at `<web>/agent/agent.mjs`.
+ * `seq` is the build's time in seconds: it only grows, so an Agent never takes an older bundle for
+ * an update. `signature` is an ed25519 signature (base64) over the other fields, made on CI with a
+ * key the web app does not have (ADR 0014, `agent-signing.ts`). Bundles before signing carry
+ * neither, and neither does a local dev build.
+ */
+export type AgentManifest = { version: string; sha256: string; size: number; seq?: number; signature?: string };
 
 /**
  * `GET <gateway>/agent/check` with the Machine's token as `Bearer`: 200 while

@@ -1,19 +1,33 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { AgentManifest } from "@clauderon/protocol";
+import { AGENT_SIGNING_DOMAIN, isLocalWebUrl, type AgentManifest } from "@clauderon/protocol";
 
 // One-line Agent install (ADR 0007): the script downloads the Agent's own
 // Node 22 from nodejs.org (checked against its SHA-256) and the Agent bundle
-// from this web app, checks the tools Runs need and says how to install any
+// from this web app, checks the bundle's signature against the team's public
+// key (ADR 0014), checks the tools Runs need and says how to install any
 // that is missing (it installs none, and never uses sudo), pairs unless the
 // Machine is still paired, installs the service and runs the doctor. Running
 // it again updates everything and replaces an old install (a clone run with tsx).
+
+/** What an installer checks the Agent bundle's signature with (ADR 0014). */
+export type InstallSigning = {
+  /**
+   * The team's public key (PEM), and the previous one while the key is being rotated, since the
+   * release that rotates it is signed by the old key (ADR 0014). Empty when this web app has none.
+   */
+  publicKeys: readonly string[];
+  /** Accept a bundle without a signature: only for a web app on localhost, which serves a dev build. */
+  allowUnsigned: boolean;
+};
 
 export type InstallInput = {
   webUrl: string;
   /** The Agent's directory under the Member's home when CLAUDERON_HOME is unset; `.clauderon` by default. */
   homeName?: string;
+  /** Left out, the script has no key and takes an unsigned bundle only from a web app on localhost. */
+  signing?: InstallSigning;
 };
 
 /**
@@ -33,7 +47,7 @@ const SAFE_URL = /^https?:\/\/[A-Za-z0-9.:[\]-]+(\/[A-Za-z0-9._~/-]*)?$/;
 const SAFE_HOME_NAME = /^\.?[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /** Only values that need no quoting go into a script anyone runs with `| sh`. */
-export function checkInstallInput(input: InstallInput): Required<InstallInput> {
+export function checkInstallInput(input: InstallInput): { webUrl: string; homeName: string } {
   const webUrl = input.webUrl.replace(/\/$/, "");
   if (!SAFE_URL.test(webUrl)) throw new Error(`unsafe web URL ${JSON.stringify(input.webUrl)}`);
   const homeName = input.homeName ?? ".clauderon";
@@ -41,17 +55,102 @@ export function checkInstallInput(input: InstallInput): Required<InstallInput> {
   return { webUrl, homeName };
 }
 
+const PUBLIC_KEY_PEM = /^-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=\n]+\n-----END PUBLIC KEY-----\n?$/;
+
+/**
+ * What the script checks the bundle with. The keys go into a script anyone runs with `| sh`, so
+ * each must be exactly a PEM public key: nothing else can be there to end the text early or run.
+ * `publicKey` is all of them, one after the other. Without a key, only a web app on localhost may
+ * serve an unsigned bundle.
+ */
+export function checkInstallSigning(input: InstallInput): { publicKey: string; allowUnsigned: boolean } {
+  const { webUrl } = checkInstallInput(input);
+  const signing = input.signing ?? { publicKeys: [], allowUnsigned: isLocalWebUrl(webUrl) };
+  if (signing.allowUnsigned && !isLocalWebUrl(webUrl)) throw new Error("an unsigned Agent is accepted only from a web app on localhost");
+  const keys = signing.publicKeys.map((key) => key.replace(/\r\n/g, "\n").trim()).filter((key) => key !== "");
+  if (keys.some((key) => !PUBLIC_KEY_PEM.test(key))) throw new Error("the Agent signing key is not a PEM public key");
+  return { publicKey: keys.join("\n"), allowUnsigned: signing.allowUnsigned };
+}
+
+/**
+ * Checks a downloaded Agent bundle the way the Agent checks an update (ADR 0014): run with the
+ * Agent's own Node as `node verify.cjs <agent.json> <agent.mjs> <public key file> <1 to accept an
+ * unsigned bundle>`. It checks the SHA-256 and size, then the ed25519 signature over the text
+ * `agentSignedText` makes (the same lines, so a bundle signed there verifies here), and prints
+ * which key signed it. Exit 1 with the reason on stderr means: do not install.
+ */
+export const AGENT_VERIFY_JS = `const fs = require("fs");
+const crypto = require("crypto");
+const [manifestPath, bundlePath, keyPath, allowUnsigned] = process.argv.slice(2);
+const fail = (message) => { console.error(message); process.exit(1); };
+const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+const bundle = fs.readFileSync(bundlePath);
+if (crypto.createHash("sha256").update(bundle).digest("hex") !== manifest.sha256) fail("the Agent download does not match its SHA-256");
+if (typeof manifest.signature !== "string" || manifest.signature === "") {
+  if (allowUnsigned === "1") { console.log("Agent " + manifest.version + " is an unsigned dev build"); process.exit(0); }
+  fail("the Agent is not signed");
+}
+let key = "";
+try { key = fs.readFileSync(keyPath, "utf8"); } catch (error) { key = ""; }
+if (key.trim() === "") fail("this web app has no Agent signing key to check the download with");
+const END = "-----END PUBLIC KEY-----";
+const keys = [];
+for (const part of key.split(END)) {
+  if (part.trim() === "") continue;
+  try { keys.push(crypto.createPublicKey(part.trim() + "\\n" + END + "\\n")); } catch (error) { fail("the Agent signing key is not valid"); }
+}
+const text = ["${AGENT_SIGNING_DOMAIN}", manifest.version, String(manifest.seq), manifest.sha256, String(manifest.size)].join("\\n");
+let signedBy = null;
+try {
+  const signature = Buffer.from(manifest.signature, "base64");
+  const fine = Number.isInteger(manifest.seq) && manifest.size === bundle.length && signature.toString("base64") === manifest.signature;
+  if (fine) signedBy = keys.find((publicKey) => crypto.verify(null, Buffer.from(text), publicKey, signature)) || null;
+} catch (error) { signedBy = null; }
+if (!signedBy) fail("the Agent's signature is not valid");
+const fingerprint = crypto.createHash("sha256").update(signedBy.export({ type: "spki", format: "der" })).digest("hex");
+console.log("Agent " + manifest.version + " is signed by key " + fingerprint);
+`;
+
 /** What the Machines page shows for macOS and Linux. */
 export const installCommandSh = (webUrl: string) => `curl -fsSL ${webUrl}/agent/install.sh | sh`;
 /** What the Machines page shows for Windows (PowerShell). */
 export const installCommandPs1 = (webUrl: string) => `irm ${webUrl}/agent/install.ps1 | iex`;
 
-/** Where the built bundle is (`pnpm --filter @clauderon/host-agent build`); `AGENT_BUNDLE_DIR` overrides it. */
+/** The Agent's directory: the web app runs from apps/web (`pnpm --filter`) or from the repository root (`next dev apps/web`). */
+const agentDirs = () => [resolve(process.cwd(), "..", "host-agent"), resolve(process.cwd(), "apps", "host-agent")];
+
+/**
+ * Where the bundle to serve is: the signed one CI made for the release (`signed/`, ADR 0014),
+ * else a local build (`dist/`, from `pnpm --filter @clauderon/host-agent build`, which Agents
+ * and installers take only from a web app on localhost). `AGENT_BUNDLE_DIR` overrides it.
+ */
 export function agentBundleDir(): string {
   if (process.env.AGENT_BUNDLE_DIR) return process.env.AGENT_BUNDLE_DIR;
-  // The web app runs from apps/web (`pnpm --filter`) or from the repository root (`next dev apps/web`).
-  const candidates = [resolve(process.cwd(), "..", "host-agent", "dist"), resolve(process.cwd(), "apps", "host-agent", "dist")];
+  const candidates = ["signed", "dist"].flatMap((name) => agentDirs().map((dir) => join(dir, name)));
   return candidates.find((dir) => existsSync(join(dir, "agent.json"))) ?? candidates[0]!;
+}
+
+/**
+ * The team's public key (`signing/agent-signing.pub`, ADR 0014), then the previous one
+ * (`agent-signing.previous.pub`) while the key is being rotated. Empty when the repository has none.
+ */
+export async function agentPublicKeys(): Promise<string[]> {
+  const keys: string[] = [];
+  for (const name of ["agent-signing.pub", "agent-signing.previous.pub"]) {
+    for (const dir of agentDirs()) {
+      const key = await readFile(join(dir, "signing", name), "utf8").catch(() => null);
+      if (key?.trim()) {
+        keys.push(key);
+        break;
+      }
+    }
+  }
+  return keys;
+}
+
+/** What the install scripts served by this web app check the bundle with. */
+export async function installSigning(webUrl: string): Promise<InstallSigning> {
+  return { publicKeys: await agentPublicKeys(), allowUnsigned: isLocalWebUrl(webUrl) };
 }
 
 /** The bundle's manifest, or null when the Agent was not built. */
@@ -75,6 +174,7 @@ export async function agentBundle(dir = agentBundleDir()): Promise<Buffer | null
  */
 export function installSh(input: InstallInput): string {
   const { webUrl, homeName } = checkInstallInput(input);
+  const { publicKey, allowUnsigned } = checkInstallSigning(input);
   return `#!/bin/sh
 # Clauderon Agent installer for ${webUrl}
 # Pairs this computer as your Machine and runs the Agent whenever you are logged in.
@@ -153,10 +253,20 @@ say "Downloading the Agent from $WEB_URL"
 mkdir -p "$HOME_DIR/agent"
 curl -fsSL "$WEB_URL/agent/agent.json" -o "$TMP/agent.json" || die "$WEB_URL serves no Agent; is the address right and reachable from here?"
 curl -fsSL "$WEB_URL/agent/agent.mjs" -o "$TMP/agent.mjs"
-EXPECTED=$("$NODE" -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).sha256)" "$TMP/agent.json")
-[ "$(sha256 "$TMP/agent.mjs")" = "$EXPECTED" ] || die "the Agent download does not match its SHA-256; run this again"
+# The hash alone only proves the download matches the manifest, and both come from this web app. The
+# signature proves the team's CI built it (ADR 0014): checked with the Agent's own Node, before anything is installed.
+cat > "$TMP/verify.cjs" <<'CLAUDERON_VERIFY_JS'
+${AGENT_VERIFY_JS}CLAUDERON_VERIFY_JS
+${
+  publicKey
+    ? `cat > "$TMP/agent.pub" <<'CLAUDERON_PUBLIC_KEY'
+${publicKey}
+CLAUDERON_PUBLIC_KEY`
+    : `: > "$TMP/agent.pub"`
+}
+VERIFIED=$("$NODE" "$TMP/verify.cjs" "$TMP/agent.json" "$TMP/agent.mjs" "$TMP/agent.pub" ${allowUnsigned ? 1 : 0}) || die "the Agent download was not accepted, so nothing was installed; run this again"
 mv "$TMP/agent.mjs" "$AGENT"
-say "Agent $("$NODE" -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).version)" "$TMP/agent.json")"
+say "$VERIFIED"
 
 if [ -z "\${CLAUDERON_SKIP_PAIR:-}" ]; then
   if ! gh auth status >/dev/null 2>&1; then
@@ -186,6 +296,7 @@ say "Done. Your Machine shows on $WEB_URL/machines"
 /** Windows, from PowerShell. The Agent runs its commands in Git Bash, which Git for Windows installs. */
 export function installPs1(input: InstallInput): string {
   const { webUrl, homeName } = checkInstallInput(input);
+  const { publicKey, allowUnsigned } = checkInstallSigning(input);
   return `# Clauderon Agent installer for ${webUrl}
 # Pairs this computer as your Machine and runs the Agent whenever you are logged in.
 # Installs into ~\\${homeName} only: its own Node, the Agent, no administrator rights.
@@ -245,11 +356,18 @@ try {
   }
 
   Say "Downloading the Agent from $WebUrl"
-  try { $Manifest = Invoke-RestMethod "$WebUrl/agent/agent.json" } catch { throw "$WebUrl serves no Agent; is the address right and reachable from here?" }
+  try { Invoke-WebRequest -UseBasicParsing "$WebUrl/agent/agent.json" -OutFile (Join-Path $Tmp "agent.json") } catch { throw "$WebUrl serves no Agent; is the address right and reachable from here?" }
   Invoke-WebRequest -UseBasicParsing "$WebUrl/agent/agent.mjs" -OutFile (Join-Path $Tmp "agent.mjs")
-  if ((Sha256 (Join-Path $Tmp "agent.mjs")) -ne $Manifest.sha256) { throw "the Agent download does not match its SHA-256; run this again" }
+  # The hash alone only proves the download matches the manifest, and both come from this web app. The
+  # signature proves the team's CI built it (ADR 0014): checked with the Agent's own Node, before anything is installed.
+  $Utf8 = New-Object Text.UTF8Encoding $false
+  [IO.File]::WriteAllText((Join-Path $Tmp "verify.cjs"), @'
+${AGENT_VERIFY_JS}'@, $Utf8)
+  [IO.File]::WriteAllText((Join-Path $Tmp "agent.pub"), ${publicKey ? `@'\n${publicKey}\n'@` : `""`}, $Utf8)
+  $Verified = & $Node (Join-Path $Tmp "verify.cjs") (Join-Path $Tmp "agent.json") (Join-Path $Tmp "agent.mjs") (Join-Path $Tmp "agent.pub") ${allowUnsigned ? 1 : 0}
+  if ($LASTEXITCODE -ne 0) { throw "the Agent download was not accepted, so nothing was installed; run this again" }
   Move-Item -Force (Join-Path $Tmp "agent.mjs") $Agent
-  Say "Agent $($Manifest.version)"
+  Say "$Verified"
 } finally {
   Remove-Item -Recurse -Force $Tmp -ErrorAction SilentlyContinue
 }

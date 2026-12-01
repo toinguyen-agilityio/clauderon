@@ -1,0 +1,21 @@
+name: Signed Agent
+
+# ADR 0014: a release must carry the Agent bundle that "Sign the Agent" signed. This checks, on
+# every pull request into main (a release), that apps/host-agent/signed/ is there, matches its
+# manifest, carries the committed public key and is signed by that key. It needs no secret.
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  signed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @clauderon/host-agent sign --verify

@@ -1,0 +1,49 @@
+name: Sign the Agent
+
+# ADR 0014: every Machine's Agent updates itself from the web app, so what the web app serves must
+# be what this team built. The bundle is built and signed here, on a release branch, with a key
+# that only this job can read (the secret AGENT_SIGNING_KEY of the "agent-signing" environment,
+# which asks a reviewer before the job starts); the signed bundle is committed to
+# apps/host-agent/signed/ and the web image copies it in. Neither the web server nor its image
+# ever holds the key, so whoever takes the server over cannot make an Agent accept their code.
+#
+# Run it by hand on release/v<version> (Actions > Sign the Agent > Run workflow), approve it, pull
+# the commit it adds, then open the release pull request. Rotating the key: see ADR 0014.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sign:
+    if: startsWith(github.ref_name, 'release/')
+    runs-on: ubuntu-latest
+    environment: agent-signing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      # No secret here: installing and building run other people's code.
+      - run: pnpm install --frozen-lockfile
+      - name: Build the Agent with the team's public key built in
+        env:
+          AGENT_REQUIRE_PUBLIC_KEY: "1"
+        run: pnpm --filter @clauderon/host-agent build
+      # The key is in the environment of this one step, which runs only this repository's sign script.
+      - name: Sign it, then check what was written
+        env:
+          AGENT_SIGNING_KEY: ${{ secrets.AGENT_SIGNING_KEY }}
+        run: |
+          pnpm --filter @clauderon/host-agent sign
+          pnpm --filter @clauderon/host-agent sign --verify
+      - name: Commit the signed bundle to the release branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/host-agent/signed
+          git commit -m "chore(host-agent): sign the Agent bundle"
+          git push

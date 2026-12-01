@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/bundle.mjs",
+    "sign": "tsx scripts/sign.ts",
+    "keygen": "tsx scripts/keygen.ts",
     "start": "tsx src/main.ts",
     "pair": "tsx src/main.ts pair",
     "watch": "tsx watch --env-file-if-exists=../../.env src/main.ts",

@@ -1,15 +1,22 @@
 import { createHash } from "node:crypto";
 import { rename, writeFile } from "node:fs/promises";
-import type { AgentManifest } from "@clauderon/protocol";
+import { isLocalWebUrl, verifyAgentManifest, type AgentManifest } from "@clauderon/protocol";
 
-// The Agent updating itself (ADR 0007): after connecting, a bundled Agent
-// asks the web app which bundle it serves; when that differs and no Node is
-// running, it downloads it, checks its SHA-256, replaces its own file and
-// restarts. Every Machine so runs what the web app ships.
+// The Agent updating itself (ADR 0007, signed in ADR 0014): after connecting, a bundled Agent
+// asks the web app which bundle it serves; when that differs and no Node is running, it checks
+// the bundle's signature against the public key built into this Agent, downloads it, checks its
+// SHA-256, replaces its own file and restarts. A bundle is taken only when it is signed by the
+// team's key and newer than this one, so whoever controls the web app's server can neither
+// serve their own code nor an old bundle with a known bug. Every Machine so runs what the
+// team's CI built and signed.
 
 export type UpdateOptions = {
   webUrl: string;
   current: string;
+  /** This bundle's build number (the `seq` of its manifest), or null for a build without one. */
+  currentSeq: number | null;
+  /** The public key (PEM) this Agent was built with, or null for a build without one. */
+  publicKey: string | null;
   /** The bundle file this Agent runs from, replaced in place. */
   target: string;
   http?: typeof fetch;
@@ -25,18 +32,43 @@ export async function latestAgent(webUrl: string, http: typeof fetch = fetch): P
     const res = await http(`${webUrl.replace(/\/$/, "")}/agent/agent.json`, { signal: AbortSignal.timeout(15_000) });
     if (!res.ok) return null;
     const body = (await res.json()) as Partial<AgentManifest>;
-    return typeof body.version === "string" && typeof body.sha256 === "string" ? { version: body.version, sha256: body.sha256, size: Number(body.size) || 0 } : null;
+    if (typeof body.version !== "string" || typeof body.sha256 !== "string") return null;
+    return {
+      version: body.version,
+      sha256: body.sha256,
+      size: Number(body.size) || 0,
+      ...(typeof body.seq === "number" ? { seq: body.seq } : {}),
+      ...(typeof body.signature === "string" ? { signature: body.signature } : {}),
+    };
   } catch {
     return null;
   }
 }
 
-/** Downloads and installs the web app's bundle when it is another version. Never throws. */
+/**
+ * Why a manifest may not be installed, or null when it may: signed by the key this Agent carries
+ * (a web app on localhost may serve an unsigned dev build) and newer than the running bundle.
+ */
+export function refuseManifest(latest: AgentManifest, opts: Pick<UpdateOptions, "webUrl" | "currentSeq" | "publicKey">): string | null {
+  const unsignedFromLocal = latest.signature === undefined && isLocalWebUrl(opts.webUrl);
+  if (!unsignedFromLocal) {
+    if (!opts.publicKey) return "this Agent has no signing key to check an update with";
+    if (latest.signature === undefined) return "the update is not signed";
+    if (!verifyAgentManifest(opts.publicKey, latest)) return "the update's signature is not valid";
+  }
+  if (latest.seq !== undefined && opts.currentSeq !== null && latest.seq <= opts.currentSeq) return "the update is not newer than this Agent";
+  return null;
+}
+
+/** Downloads and installs the web app's bundle when it is another, signed, newer version. Never throws. */
 export async function updateAgent(opts: UpdateOptions): Promise<UpdateResult> {
   const http = opts.http ?? fetch;
   const latest = await latestAgent(opts.webUrl, http);
   if (!latest) return { updated: false, reason: "the web app serves no Agent bundle" };
   if (latest.version === opts.current) return { updated: false, reason: "up to date" };
+  // Before the download: the signature covers the hash, so nothing unsigned is fetched or kept.
+  const refused = refuseManifest(latest, opts);
+  if (refused) return { updated: false, reason: refused };
   try {
     const res = await http(`${opts.webUrl.replace(/\/$/, "")}/agent/agent.mjs`, { signal: AbortSignal.timeout(120_000) });
     if (!res.ok) return { updated: false, reason: `download failed (${res.status})` };
