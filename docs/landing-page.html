@@ -262,7 +262,7 @@ footer a:hover { color: var(--text); }
       </div>
       <div class="meta">
         <span><span lang="en">Windows · macOS · Linux · runs on your own computer</span><span lang="vi">Windows · macOS · Linux · chạy trên máy của bạn</span></span>
-        <span class="chip"><span lang="en">Latest release: v0.14.2</span><span lang="vi">Bản mới nhất: v0.14.2</span></span>
+        <span class="chip"><span lang="en">Latest release: v0.15.0</span><span lang="vi">Bản mới nhất: v0.15.0</span></span>
       </div>
     </div>
     <div>
@@ -349,6 +349,7 @@ footer a:hover { color: var(--text); }
     <div class="feat">
       <div class="f"><div class="top"><b><span lang="en">Each Ticket gets its own copy of the code</span><span lang="vi">Mỗi Ticket có bản sao mã riêng</span></b><span class="pill ok"><span lang="en">Ready</span><span lang="vi">Đã xong</span></span></div><p><span lang="en">Claude never works in your own folders. Several Runs cannot step on each other.</span><span lang="vi">Claude không bao giờ làm việc trong thư mục của bạn. Nhiều Run không giẫm lên nhau.</span></p></div>
       <div class="f"><div class="top"><b><span lang="en">Retry, cancel, and recover</span><span lang="vi">Thử lại, hủy và phục hồi</span></b><span class="pill ok"><span lang="en">Ready</span><span lang="vi">Đã xong</span></span></div><p><span lang="en">If a step fails, retry from the step you choose; a quick retry carries on where Claude stopped. If your computer goes offline, the Run is marked as interrupted.</span><span lang="vi">Nếu một bước lỗi, thử lại từ bước bạn chọn; thử lại sớm thì Claude tiếp tục từ chỗ đã dừng. Nếu máy mất kết nối, Run được đánh dấu là bị gián đoạn.</span></p></div>
+      <div class="f"><div class="top"><b><span lang="en">Continue an earlier step's conversation</span><span lang="vi">Làm tiếp cuộc trò chuyện của bước trước</span></b><span class="pill ok"><span lang="en">Ready</span><span lang="vi">Đã xong</span></span></div><p><span lang="en">A Claude step can pick up where an earlier one stopped, so Claude does not read the same things twice.</span><span lang="vi">Một bước Claude có thể làm tiếp từ chỗ bước trước dừng lại, nên Claude không phải đọc lại những thứ đã đọc.</span></p></div>
       <div class="f"><div class="top"><b><span lang="en">Use Claude sparingly</span><span lang="vi">Dùng Claude tiết kiệm</span></b><span class="pill ok"><span lang="en">Ready</span><span lang="vi">Đã xong</span></span></div><p><span lang="en">Pick the model and a turn limit for each step, and let steps pass short notes to each other. A step that reaches its limit waits for you to Continue or Stop.</span><span lang="vi">Chọn model và giới hạn số lượt cho từng bước, và để các bước chuyền ghi chú ngắn cho nhau. Bước chạm giới hạn sẽ chờ bạn chọn Continue hoặc Stop.</span></p></div>
       <div class="f"><div class="top"><b><span lang="en">Watch it live</span><span lang="vi">Xem trực tiếp</span></b><span class="pill ok"><span lang="en">Ready</span><span lang="vi">Đã xong</span></span></div><p><span lang="en">Live progress with secrets hidden, a diagram of the steps with the current one highlighted, plus how much Claude was used for each Run.</span><span lang="vi">Tiến độ trực tiếp với thông tin bí mật được ẩn, sơ đồ các bước với bước hiện tại được làm nổi bật, kèm mức Claude đã dùng cho mỗi Run.</span></p></div>
       <div class="f"><div class="top"><b><span lang="en">See what each Claude step did</span><span lang="vi">Xem mỗi bước Claude đã làm gì</span></b><span class="pill need"><span lang="en">Partly ready</span><span lang="vi">Xong một phần</span></span></div><p><span lang="en">An Inspector tab shows each move, where usage was wasted and wording to teach Claude, which you copy by hand. Adding it to a Flow in one click is not built yet.</span><span lang="vi">Tab Inspector cho thấy từng việc, chỗ lãng phí và câu chữ để dạy Claude, bạn tự sao chép. Thêm vào Flow chỉ bằng một cú nhấp thì chưa có.</span></p></div>
@@ -434,6 +435,22 @@ footer a:hover { color: var(--text); }
   <p class="sub"><span lang="en">Newest first. Written for people who use Clauderon, not for developers.</span><span lang="vi">Mới nhất ở trên. Viết cho người dùng Clauderon, không phải cho lập trình viên.</span></p>
 
   <div class="rel">
+    <article>
+      <header><h3>v0.15.0</h3><span class="date">2026-12-01</span></header>
+      <p class="intro"><span lang="en">A Claude step can now pick up where an earlier step left off, and your computer's helper only installs updates made by the team.</span><span lang="vi">Một bước Claude giờ có thể làm tiếp từ chỗ một bước trước đã dừng, và chương trình hỗ trợ trên máy bạn chỉ cài bản cập nhật do nhóm phát hành.</span></p>
+      <h4><span lang="en">New</span><span lang="vi">Mới</span></h4>
+      <ul>
+        <li><span lang="en">In the Flow editor, a Claude step can continue the conversation of an earlier Claude step, so it already knows what that step read and decided. The step shows a badge, and the editor tells you when the choice will not work, with a "Start fresh" fix.</span><span lang="vi">Trong trình chỉnh sửa Flow, một bước Claude có thể tiếp tục cuộc trò chuyện của một bước Claude trước đó, nên nó đã biết những gì bước kia đã đọc và quyết định. Bước đó có một nhãn nhỏ, và trình chỉnh sửa báo cho bạn khi lựa chọn không dùng được, kèm cách sửa "Start fresh".</span></li>
+        <li><span lang="en">The Run page shows which earlier step each try continued from.</span><span lang="vi">Trang Run cho thấy mỗi lần thử đã làm tiếp từ bước nào.</span></li>
+        <li><span lang="en">Your computer's helper only installs updates that the team has signed, and never goes back to an older version.</span><span lang="vi">Chương trình hỗ trợ trên máy bạn chỉ cài bản cập nhật đã được nhóm ký xác nhận, và không bao giờ quay về bản cũ hơn.</span></li>
+      </ul>
+      <h4><span lang="en">Fixed</span><span lang="vi">Đã sửa</span></h4>
+      <ul>
+        <li><span lang="en">Updates to the helper are checked more strictly, so a broken or unsigned update cannot slip through.</span><span lang="vi">Bản cập nhật của chương trình hỗ trợ được kiểm tra chặt hơn, nên bản lỗi hoặc chưa ký không thể lọt qua.</span></li>
+      </ul>
+      <p class="foot"><span lang="en">No breaking changes. Your computer's helper updates itself the next time it reconnects, or press "Update agent". Existing steps start fresh as before until you choose a step to continue.</span><span lang="vi">Không có thay đổi gây ảnh hưởng. Chương trình hỗ trợ trên máy bạn tự cập nhật ở lần kết nối lại tiếp theo, hoặc bấm "Update agent". Các bước hiện có vẫn bắt đầu mới như trước cho tới khi bạn chọn bước để làm tiếp.</span></p>
+    </article>
+
     <article>
       <header><h3>v0.14.2</h3><span class="date">2026-12-01</span></header>
       <p class="intro"><span lang="en">A small fix: the Flow editor no longer breaks on a short window.</span><span lang="vi">Một sửa nhỏ: trình chỉnh sửa Flow không còn bị vỡ trên cửa sổ thấp.</span></p>
