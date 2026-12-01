@@ -93,4 +93,11 @@ describe("mobile drawer nav styles", () => {
   it("only scrolls the drawer vertically", () => {
     expect(mobileBlocks).toMatch(/\.side \{[^}]*overflow-x: hidden; overflow-y: auto/);
   });
+
+  it("scrolls the desktop sidebar on its own so a short window never scrolls the page", () => {
+    const base = css.match(/^\.side \{([^}]*)\}/m)?.[1] ?? "";
+    expect(base).toMatch(/height: 100(vh|dvh)/);
+    expect(base).toContain("overflow-y: auto");
+    expect(base).toContain("overflow-x: hidden");
+  });
 });
