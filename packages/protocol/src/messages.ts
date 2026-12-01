@@ -74,6 +74,11 @@ export const messageSchemas = {
     prompt: z.string().optional(),
     command: z.string().optional(),
     resumeSessionId: z.string().optional(),
+    /**
+     * Fork `resumeSessionId` into a new session instead of continuing it (ADR 0015): the Node continues an
+     * earlier Node's session. Sent only to an Agent that supports it, since an older one would resume the session itself.
+     */
+    forkSession: z.boolean().optional(),
     /** The Node's Claude model and turn limit (#218). Optional: an older Gateway sends neither, an older Agent ignores them. */
     model: z.string().optional(),
     maxTurns: z.number().int().positive().optional(),
