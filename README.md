@@ -41,6 +41,7 @@ Implemented today:
 - **Projects and Tickets**: enable GitHub repositories with a base branch, then pull open issues in with a manual **Sync**.
 - **Flow editor**: build Flows on a canvas from a shared **Node library**. Edges are type-checked by Output Type (`issue`, `plan`, `branch`, `test-result`, `pull-request`, `summary`, `screenshot`) and cycles are rejected. Sample Nodes and Flows are seeded; Flows can be cloned, exported to a file and imported.
 - **Node kinds**: Ticket (entry), Agent (Claude Code), Command (bash), and two Human Nodes: **Approve** (approve, or reject with feedback) and **Grill** (Claude asks batches of questions that a Member answers in a form).
+- **Continued sessions**: an Agent or Grill Node can continue an earlier one's Claude session ("Continue session of" in the Node panel), so it starts with what that Node read and decided instead of exploring the repository again ([ADR 0015](docs/adr/0015-an-agent-node-can-continue-an-earlier-nodes-session.md)).
 - **Runs**: one Run per Ticket in its own git worktree and branch. Batches, a per-Machine queue with Member-set **Slots**, **Retry** from any Node, **Cancel**, and **Interrupted** Runs when a Machine drops for 30 seconds.
 - **People in the loop**: a **Needs you** inbox for every Run waiting on a person; any Member can respond to or cancel any Run.
 - **Observability**: live, masked logs streamed to the browser, token counts per Run, a Runs list with filters, a Pull requests page and an audit log of every Member action.

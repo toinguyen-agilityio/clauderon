@@ -77,8 +77,9 @@ Internal packages export TypeScript source (`./src/index.ts`) and have no build 
 3. The Run engine starts queued Runs up to the Machine's **Slots** (default 2). It asks the Agent to prepare a worktree (`workspace.prepare`), then runs the Flow's Nodes one at a time in topological order (`node.run`), recording an `attempt` per Node.
 4. The Agent streams `node.log`, `node.usage` and `node.turns`; the Gateway masks known token patterns, stores `log_chunk` rows and forwards them to subscribed browsers. `node.result` carries the Node's typed Outputs.
 5. A Human Node (Approve or Grill), or an Agent Node that reached its turn limit, puts the Run in `waiting_for_human` with a `human_request`. It shows in **Needs you**; the response is a `run.resume` command.
-6. A failed Node fails the Run; a Member retries from a chosen Node ([ADR 0002](adr/0002-flows-are-typed-dags-run-sequentially.md)). If the Machine's heartbeat stops for 30 seconds, running Runs become `interrupted`.
-7. The final Nodes push the branch and open the pull request with the Starter's `gh` login. The web app refreshes pull request state from GitHub at most once a minute.
+6. Each Agent and Grill Node runs a fresh Claude session, unless its placement names an earlier Agent or Grill Node to continue: the Run engine then sends `node.run` with that Node's session and `forkSession`, and the Agent runs `claude --resume <session> --fork-session`, so the Node starts with the earlier Node's context in a session of its own. An older Agent, or a session Claude Code no longer has, gets a fresh prompt instead ([ADR 0015](adr/0015-an-agent-node-can-continue-an-earlier-nodes-session.md)).
+7. A failed Node fails the Run; a Member retries from a chosen Node ([ADR 0002](adr/0002-flows-are-typed-dags-run-sequentially.md)). If the Machine's heartbeat stops for 30 seconds, running Runs become `interrupted`.
+8. The final Nodes push the branch and open the pull request with the Starter's `gh` login. The web app refreshes pull request state from GitHub at most once a minute.
 
 Run states: `queued`, `running`, `waiting_for_human`, `succeeded`, `failed`, `interrupted`, `cancelled`. A Ticket has at most one Run that is not `succeeded` or `cancelled`.
 

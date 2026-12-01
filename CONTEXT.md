@@ -137,6 +137,10 @@ _Avoid_: Bulk run, group run
 One execution of a Node within a Run; Retry creates new Attempts and earlier ones stay visible.
 _Avoid_: RunStep, try, execution
 
+**Continued session**:
+An Agent or Grill Node's Claude session that starts as a fork of an earlier Agent or Grill Node's session in the same Run, named on its placement, so it starts with what that Node read and decided; the earlier session stays unchanged (ADR 0015).
+_Avoid_: Shared session, inherited context, handoff
+
 **Active Run**:
 A Run that has not ended as Succeeded or Cancelled, including a Failed or Interrupted one; a Ticket has at most one Active Run, and a Flow cannot be edited while an Active Run uses it.
 
