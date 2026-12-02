@@ -1,10 +1,12 @@
+import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { registerTranscriptHandlers } from "../src/transcript";
 import { FakeLink, FakeSystem } from "./fakes";
 
 const CLAUDE = "/home/ann/.claude";
 const WORKTREE = "/home/ann/.clauderon/runs/r1";
-const folder = (cwd: string) => `${CLAUDE}/projects/${cwd.replace(/[^A-Za-z0-9]/g, "-")}`;
+// Built with `join`, like the Agent does, so the paths match on Windows too.
+const session = (cwd: string, file: string) => join(CLAUDE, "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"), file);
 
 let system: FakeSystem;
 let link: FakeLink;
@@ -27,8 +29,8 @@ const reply = {
 
 describe("session.read (ADR 0016)", () => {
   it("finds the session in any project folder, even once the worktree is gone, and answers masked", async () => {
-    system.files.set(`${folder("/elsewhere")}/other.jsonl`, "");
-    system.files.set(`${folder(WORKTREE)}/sess-1.jsonl`, jsonl(prompt, reply));
+    system.files.set(session("/elsewhere", "other.jsonl"), "");
+    system.files.set(session(WORKTREE, "sess-1.jsonl"), jsonl(prompt, reply));
 
     await link.deliver("session.read", { requestId: "q1", sessionId: "sess-1" });
 
@@ -48,8 +50,8 @@ describe("session.read (ADR 0016)", () => {
 
   it("leaves out what a continued session copied from its source", async () => {
     const own = { type: "assistant", uuid: "u9", timestamp: "2026-12-01T11:00:00.000Z", message: { id: "m9", role: "assistant", content: [{ type: "text", text: "Now coding" }] } };
-    system.files.set(`${folder(WORKTREE)}/sess-1.jsonl`, jsonl(prompt, reply));
-    system.files.set(`${folder(WORKTREE)}/sess-2.jsonl`, jsonl(prompt, reply, own));
+    system.files.set(session(WORKTREE, "sess-1.jsonl"), jsonl(prompt, reply));
+    system.files.set(session(WORKTREE, "sess-2.jsonl"), jsonl(prompt, reply, own));
 
     await link.deliver("session.read", { requestId: "q2", sessionId: "sess-2", sourceSessionId: "sess-1" });
 
