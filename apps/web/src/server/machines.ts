@@ -6,6 +6,7 @@ import {
   getMachine,
   getMachineOfMember,
   isOperator,
+  keptWorktreeRuns,
   listMachines,
   listProjects,
   queuedRuns,
@@ -60,10 +61,16 @@ export async function viewMachine(deps: AppDeps, org: OrgContext, viewer: Viewer
   const { machines } = await viewMachines(deps, org, viewer);
   const machine = machines.find((m) => m.id === machineId);
   if (!machine) return "not-found" as const;
-  const [running, projects] = await Promise.all([slotRuns(deps.db, [machine.id], org.id), listProjects(deps.db, org.id)]);
+  const [running, kept, projects] = await Promise.all([
+    slotRuns(deps.db, [machine.id], org.id),
+    // Only the owner removes worktrees from their own computer.
+    machine.mine ? keptWorktreeRuns(deps.db, [machine.id], org.id) : new Map<string, never[]>(),
+    listProjects(deps.db, org.id),
+  ]);
   const keyOf = ticketKeys(projects);
   const using = (running.get(machine.id) ?? []).map((r, i) => ({ ...r, position: i + 1, key: keyOf(r.projectId, r.ticketNumber) }));
-  return { machine, using, canRemove: canRemoveMachine(deps, viewer, machine) };
+  const keptWorktrees = (kept.get(machine.id) ?? []).map((r) => ({ ...r, key: keyOf(r.projectId, r.ticketNumber) }));
+  return { machine, using, keptWorktrees, canRemove: canRemoveMachine(deps, viewer, machine) };
 }
 
 export type PairingPreview = { code: string; hostname: string; os: string; arch: string; expiresAt: Date; replaces: string | null };

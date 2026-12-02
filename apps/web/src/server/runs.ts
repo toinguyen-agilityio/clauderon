@@ -348,7 +348,11 @@ export async function viewAudit(deps: AppDeps, org: OrgContext, params: { member
 }
 
 /** The Run page (TRK-1, TRK-2, spec M3 §8): Ticket, Flow, Starter, Machine, state, a Node timeline, rounds, history. */
-export async function viewRun(deps: AppDeps, org: OrgContext, runId: string) {
+/**
+ * `viewerId` is the Member looking: only the Run's Starter gets each Attempt's Claude session id
+ * and the worktree to resume it in (ADR 0016).
+ */
+export async function viewRun(deps: AppDeps, org: OrgContext, runId: string, viewerId?: string) {
   await refreshPullRequest(deps, runId);
   const run = await getRunView(deps.db, org.id, runId);
   if (!run) return "not-found" as const;
@@ -356,6 +360,9 @@ export async function viewRun(deps: AppDeps, org: OrgContext, runId: string) {
   const keyOf = ticketKeys(projects);
   const ended = run.run.state !== "queued" && run.run.state !== "running" && run.run.state !== "waiting_for_human";
   const retryable = run.run.state === "failed" || run.run.state === "interrupted";
+  const isStarter = viewerId !== undefined && viewerId === run.run.starterMemberId;
+  // A kept worktree (RUN-14) is where a session can be resumed by hand.
+  const resumeIn = isStarter && retryable ? run.run.worktreePath : null;
   // What a Retry from any Node would be told (RUN-7): the same for every Node.
   const retryContext: RetryContext | null = retryable ? await buildRetryContext(deps.db, runId, "", "you") : null;
   const current = run.attempts.filter((a) => !a.superseded);
@@ -439,6 +446,7 @@ export async function viewRun(deps: AppDeps, org: OrgContext, runId: string) {
         inspector: inspectorOf(a, histories.get(id) ?? []),
         retryContext: a.retryContext ? renderRetryContext(a.retryContext as RetryContext) : null,
         session: sessionOf(a),
+        claudeSessionId: isStarter ? a.claudeSessionId : null,
         outputs: a.outputs.map((o) => ({ name: o.name, type: o.type, value: o.value })),
         rounds: requests
           .filter((r) => r.attemptId === a.id)
@@ -466,6 +474,8 @@ export async function viewRun(deps: AppDeps, org: OrgContext, runId: string) {
     tokens,
     durationMs,
     retryable,
+    isStarter,
+    resumeIn,
     retryContext: retryContext && (retryContext.feedback || retryContext.failure) ? retryContext : null,
     history: history.map((h) => ({ id: h.id, at: h.at, actorEmail: h.actorEmail, action: h.action, detail: h.detail as Record<string, unknown> })),
   };

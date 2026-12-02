@@ -1,4 +1,4 @@
-import { extractResultBlock, MAX_CALLS_PER_TURN, MAX_TARGET_LENGTH, scrubTarget, type Call, type Turn } from "@clauderon/core";
+import { extractResultBlock, MAX_CALLS_PER_TURN, MAX_TARGET_LENGTH, scrubTarget, toolTarget, type Call, type Turn } from "@clauderon/core";
 
 /**
  * Headless Claude Code (spec M0 §6). These are the expected flags; the M0
@@ -105,14 +105,6 @@ function sessionUsage(usage: Usage | undefined, byModel: Record<string, ModelUsa
 function short(value: unknown, max = 200): string {
   const text = typeof value === "string" ? value : JSON.stringify(value);
   return text.length > max ? `${text.slice(0, max)}…` : text;
-}
-
-/** What a tool call was aimed at: a path, a command, a pattern or a URL. */
-function toolTarget(input: unknown): string | null {
-  if (typeof input !== "object" || input === null) return null;
-  const o = input as Record<string, unknown>;
-  const value = [o.file_path, o.notebook_path, o.path, o.command, o.pattern, o.url, o.query].find((v): v is string => typeof v === "string" && v !== "");
-  return value ?? null;
 }
 
 /** The size of a tool result's content in bytes, whatever its shape; the content itself is never kept. */

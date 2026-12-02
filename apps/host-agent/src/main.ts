@@ -15,6 +15,7 @@ import { findBash, localSystem } from "./local-system";
 import { checkLogins, registerLoginHandlers, type LoginHooks, type Logins } from "./logins";
 import { registerDraftHandlers } from "./drafts";
 import { registerNodeHandlers, type NodeHandles } from "./nodes";
+import { registerTranscriptHandlers } from "./transcript";
 import { pair } from "./pair";
 import { acquireLock, fileStateStore, machineUsageReader, pairingFile, readMachineFacts, wsConnector, type Pairing } from "./runtime";
 import { installService, serviceInstalled, uninstallService, type ServiceSpec } from "./service";
@@ -225,6 +226,7 @@ async function runCommand(): Promise<void> {
   registerWorkspaceHandlers(agent, system, { home, log, download: attachmentDownloader(process.env.GATEWAY_URL ?? paired.gatewayUrl, paired.token) });
   nodes = registerNodeHandlers(agent, system, { log, knownSecrets: [paired.token], home });
   drafts = registerDraftHandlers(agent, system, { log, knownSecrets: [paired.token], home });
+  registerTranscriptHandlers(agent, system, { log, knownSecrets: [paired.token], claudeDir: process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude") });
 
   // As a service nobody is at its terminal: Ctrl-C or a closing console (SIGINT,
   // SIGHUP, SIGBREAK) from some other window must not stop it, only SIGTERM does.

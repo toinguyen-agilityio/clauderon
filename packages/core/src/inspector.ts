@@ -193,6 +193,14 @@ export function historyEntry(attempt: { runId: string; at: Date; turns: readonly
   return { runId: attempt.runId, at: attempt.at, turns: s.turns, fresh: s.fresh, total: s.total };
 }
 
+/** What a tool call was aimed at, from its input: a path, a command, a pattern or a URL. */
+export function toolTarget(input: unknown): string | null {
+  if (typeof input !== "object" || input === null) return null;
+  const o = input as Record<string, unknown>;
+  const value = [o.file_path, o.notebook_path, o.path, o.command, o.pattern, o.url, o.query].find((v): v is string => typeof v === "string" && v !== "");
+  return value ?? null;
+}
+
 /**
  * Drops what a target could carry a secret in (#105): a command keeps only its program name and,
  * when the next word is a plain word, its subcommand (`pnpm test`, `git diff`), never leading

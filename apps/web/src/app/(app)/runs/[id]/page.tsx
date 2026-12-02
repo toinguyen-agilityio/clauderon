@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export default async function RunPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { member, org } = await requireOrg();
-  const run = await viewRun(deps(org.id), org, id);
+  const run = await viewRun(deps(org.id), org, id, member.id);
   if (run === "not-found") notFound();
   const r = run.run;
   const now = new Date();
@@ -221,6 +221,8 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
           timeline={run.timeline}
           runEnded={r.endedAt !== null}
           retryable={run.retryable}
+          isStarter={run.isStarter}
+          resumeIn={run.resumeIn}
           retryContext={run.retryContext ? renderRetryContext(run.retryContext) || null : null}
         />
       </section>

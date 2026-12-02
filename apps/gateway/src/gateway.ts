@@ -9,6 +9,7 @@ import { MachineWatch } from "./machine-watch";
 import { MachineService } from "./machines";
 import { RunNotices } from "./notices";
 import { RunEngine } from "./run-engine";
+import { Transcripts } from "./transcripts";
 
 export type GatewayOptions = {
   db: Db;
@@ -28,7 +29,8 @@ export function createGateway(opts: GatewayOptions) {
   const live = new LiveHub(db);
   const links = new MachineLinks({ db, clock, log });
   const drafts = new FlowDrafts({ db, links, clock, secrets: opts.appSecrets, log });
-  const hub = new BrowserHub({ db, operators: opts.operators, sessionSecret: opts.sessionSecret, clock, live, drafts, log });
+  const transcripts = new Transcripts({ db, links, clock, secrets: opts.appSecrets });
+  const hub = new BrowserHub({ db, operators: opts.operators, sessionSecret: opts.sessionSecret, clock, live, drafts, transcripts, log });
   const notices = new RunNotices({ db, notifyMember: (email, event) => hub.notifyMember(email, event), log });
   const engine = new RunEngine({
     db,
@@ -53,6 +55,7 @@ export function createGateway(opts: GatewayOptions) {
   links.on("node.turns", (p, machineId) => engine.nodeTurns(p, machineId));
   links.on("node.result", (p, machineId) => engine.nodeResult(p, machineId));
   links.on("flow.drafted", (p, machineId) => drafts.drafted(p, machineId));
+  links.on("session.transcript", (p, machineId) => transcripts.transcript(p, machineId));
   // A new Agent process, e.g. right after Pairing: its logins are unknown until checked (POD-5).
   links.onHello((machineId, _hello, { processChanged }) => {
     if (processChanged) links.send(machineId, "machine.checkLogins", {});
@@ -64,7 +67,7 @@ export function createGateway(opts: GatewayOptions) {
     await watch.start();
   };
 
-  return { links, hub, live, notices, drafts, engine, machines, watch, retention, start };
+  return { links, hub, live, notices, drafts, transcripts, engine, machines, watch, retention, start };
 }
 
 export type Gateway = ReturnType<typeof createGateway>;

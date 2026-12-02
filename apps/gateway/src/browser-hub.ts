@@ -3,6 +3,7 @@ import { loadSessionById, normalizeEmail, type Db, type Member } from "@claudero
 import { CloseCode, verifyGatewayTicket, type LinkSocket, type NotifyEvent } from "@clauderon/protocol";
 import type { FlowDrafts } from "./flow-drafts";
 import type { LiveHub } from "./live-hub";
+import type { Transcripts } from "./transcripts";
 
 export type BrowserHubOptions = {
   db: Db;
@@ -14,6 +15,8 @@ export type BrowserHubOptions = {
   live?: LiveHub;
   /** Flow Drafts on the Member's own Machine (ADR 0008). */
   drafts?: FlowDrafts;
+  /** Claude transcripts read from the Starter's Machine (ADR 0016). */
+  transcripts?: Transcripts;
 };
 
 /**
@@ -29,7 +32,7 @@ export class BrowserHub {
 
   /** A `/browser` socket: live logs and Run changes once authenticated. */
   async attach(socket: LinkSocket, ticket: string | null | undefined): Promise<Member | null> {
-    const { live, drafts } = this.opts;
+    const { live, drafts, transcripts } = this.opts;
     // The browser subscribes as soon as the socket opens: hold its messages
     // until the session is checked.
     const pending: string[] = [];
@@ -37,6 +40,7 @@ export class BrowserHub {
     const handle = (text: string) => {
       void live?.handle(socket, text, member).catch(() => {});
       if (member) void drafts?.handle(socket, member, text).catch((error: unknown) => this.opts.log?.(`flow draft: ${String(error)}`));
+      if (member) void transcripts?.handle(socket, member, text).catch((error: unknown) => this.opts.log?.(`transcript: ${String(error)}`));
     };
     socket.onMessage((text) => (member ? handle(text) : pending.push(text)));
     member = await this.authenticate(socket, ticket);
@@ -44,6 +48,7 @@ export class BrowserHub {
       socket.onClose(() => {
         live?.drop(socket);
         drafts?.drop(socket);
+        transcripts?.drop(socket);
       });
       pending.splice(0).forEach(handle);
     }

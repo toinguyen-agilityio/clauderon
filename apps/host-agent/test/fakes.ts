@@ -1,4 +1,4 @@
-import { basename, dirname, join } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import type { MessageType, Payload } from "@clauderon/protocol";
 import { settle } from "@clauderon/testing";
 import type { AgentLink } from "../src/link";
@@ -67,8 +67,14 @@ export class FakeSystem implements System {
   async exists(path: string) {
     return this.files.has(path) || this.bytes.has(path) || this.paths.has(path);
   }
+  /** Like `readdir`: the files and the folders directly in `dir`. */
   async list(dir: string) {
-    return [...this.files.keys()].filter((p) => dirname(p) === dir).map((p) => basename(p));
+    const names = new Set<string>();
+    for (const p of this.files.keys()) {
+      const rest = relative(dir, p);
+      if (rest && !rest.startsWith("..") && !isAbsolute(rest)) names.add(rest.split(sep)[0]!);
+    }
+    return [...names];
   }
   async remove(path: string) {
     this.files.delete(path);
