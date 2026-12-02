@@ -15,6 +15,7 @@ import {
   listFlowRows,
   loadFlow,
   loadFlowDetail,
+  loadPlacementLabels,
   loadLibrary,
   recordAudit,
   saveFlow,
@@ -71,6 +72,7 @@ export async function viewFlows(deps: AppDeps, org: OrgContext) {
   const libraryById = new Map(library.map((n) => [n.id, n]));
   for (const r of rows) {
     const graph = await loadFlow(deps.db, r.id);
+    const labels = await loadPlacementLabels(deps.db, r.id);
     const steps = layerOf(
       graph.nodes.map((n) => n.id),
       graph.edges.map((e) => ({ from: e.fromFlowNodeId, to: e.toFlowNodeId })),
@@ -84,7 +86,7 @@ export async function viewFlows(deps: AppDeps, org: OrgContext) {
       problems: validateFlow(graph, library).length,
       nodes: executionOrder(graph).flatMap((n) => {
         const lib = libraryById.get(n.nodeId);
-        return lib ? [{ name: lib.name, kind: lib.kind, step: steps.get(n.id) ?? 0 }] : [];
+        return lib ? [{ name: labels.get(n.id) ?? lib.name, kind: lib.kind, step: steps.get(n.id) ?? 0 }] : [];
       }),
       inputType: graph.nodes.map((n) => libraryById.get(n.nodeId)).find((l) => l && isEntryKind(l.kind))?.outputs[0]?.type ?? null,
       updatedByEmail: r.updatedByEmail,

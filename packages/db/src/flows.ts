@@ -271,6 +271,12 @@ export type FlowGraphInput = {
   edges: { id: string; fromFlowNodeId: string; fromOutput: string; toFlowNodeId: string; toInput: string }[];
 };
 
+/** The labels set on a Flow's placements, by placement id; placements without one are left out. */
+export async function loadPlacementLabels(db: Db, flowId: string): Promise<Map<string, string>> {
+  const rows = await db.select({ id: flowNode.id, label: flowNode.label }).from(flowNode).where(eq(flowNode.flowId, flowId));
+  return new Map(rows.flatMap((r) => (r.label ? [[r.id, r.label] as const] : [])));
+}
+
 /** A Flow with what the editor needs beyond the domain shape: labels and extra instructions. */
 export async function loadFlowDetail(db: Db, orgId: string, flowId: string) {
   const [row] = await db.select().from(flow).where(and(eq(flow.id, flowId), flowVisibleTo(orgId)));
