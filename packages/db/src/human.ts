@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
+  approvedOutputs,
   checkAnswers,
   type ApproveSubject,
   type FlowSnapshot,
@@ -141,11 +142,10 @@ export async function respondToHuman(db: Db, orgId: string, requestId: string, a
 
     await tx.update(humanRequest).set({ response, respondedByEmail: actorEmail, respondedAt: now }).where(eq(humanRequest.id, requestId));
     if (response.decision === "approve") {
-      // The input passes through unchanged as the Output of the same type (FLW-2).
-      const input = (request.questions as ApproveSubject | null)?.input ?? null;
-      const out = node?.outputs.find((o) => o.type === input?.type) ?? node?.outputs[0];
+      // Every input passes through unchanged as the Output of the same type (FLW-2).
+      const passed = approvedOutputs(request.questions as ApproveSubject | null, node?.outputs ?? []);
       await tx.update(attempt).set({ state: "succeeded", endedAt: now }).where(eq(attempt.id, a.id));
-      if (input && out) await tx.insert(output).values({ attemptId: a.id, name: out.name, type: out.type, value: input.value as object });
+      if (passed.length > 0) await tx.insert(output).values(passed.map((o) => ({ attemptId: a.id, name: o.name, type: o.type, value: o.value as object })));
       await tx.update(run).set({ state: "running" }).where(eq(run.id, r.id));
     } else if (response.decision === "reject") {
       const reason = `Rejected at “${node?.name ?? "Approve"}”: ${response.feedback}`;
