@@ -226,6 +226,14 @@ describe("Flows page (spec M2 §2)", () => {
     });
   });
 
+  it("a row previews a Node under the label set in the Flow, not its library name", async () => {
+    const flowId = await ownFlowId(db, org.id);
+    const [placement] = await db.select().from(schema.flowNode).where(sql`${schema.flowNode.flowId} = ${flowId}`);
+    await db.update(schema.flowNode).set({ label: "Renamed in the Flow" }).where(sql`${schema.flowNode.id} = ${placement!.id}`);
+    const row = (await viewFlows(deps, org)).flows.find((f) => f.id === flowId)!;
+    expect(row.nodes.map((n) => n.name)).toContain("Renamed in the Flow");
+  });
+
   it("a Flow whose Runs have all ended can be deleted, and its Runs stay in the history under its old name", async () => {
     const flowId = await ownFlowId(db, org.id);
     const { ann } = await withRun(flowId);
