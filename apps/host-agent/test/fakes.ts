@@ -67,8 +67,14 @@ export class FakeSystem implements System {
   async exists(path: string) {
     return this.files.has(path) || this.bytes.has(path) || this.paths.has(path);
   }
+  /** Like `readdir`: the files and the folders directly in `dir`. */
   async list(dir: string) {
-    return [...this.files.keys()].filter((p) => dirname(p) === dir).map((p) => basename(p));
+    const names = new Set<string>();
+    for (const p of this.files.keys()) {
+      if (dirname(p) === dir) names.add(basename(p));
+      else if (p.startsWith(`${dir}/`)) names.add(p.slice(dir.length + 1).split("/")[0]!);
+    }
+    return [...names];
   }
   async remove(path: string) {
     this.files.delete(path);

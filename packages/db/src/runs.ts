@@ -436,6 +436,36 @@ export async function getAttempt(db: Db, attemptId: string): Promise<Attempt | n
   return row ?? null;
 }
 
+/**
+ * What reading an Attempt's Claude transcript needs (ADR 0016): who started its Run, on which
+ * Machine, its session, and the session and Node it was forked from (ADR 0015), if any.
+ */
+export async function attemptSession(db: Db, attemptId: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(attemptId)) return null;
+  const [row] = await db
+    .select({
+      sessionId: attempt.claudeSessionId,
+      sourceAttemptId: attempt.sessionSourceAttemptId,
+      starterMemberId: run.starterMemberId,
+      machineId: run.machineId,
+      snapshot: run.flowSnapshot,
+    })
+    .from(attempt)
+    .innerJoin(run, eq(run.id, attempt.runId))
+    .where(eq(attempt.id, attemptId));
+  if (!row) return null;
+  const [source] = row.sourceAttemptId
+    ? await db.select({ id: attempt.id, sessionId: attempt.claudeSessionId, flowNodeId: attempt.flowNodeId }).from(attempt).where(eq(attempt.id, row.sourceAttemptId))
+    : [];
+  const nodeName = source ? ((row.snapshot as FlowSnapshot).nodes.find((n) => n.id === source.flowNodeId)?.name ?? "an earlier Node") : null;
+  return {
+    sessionId: row.sessionId,
+    starterMemberId: row.starterMemberId,
+    machineId: row.machineId,
+    source: source?.sessionId && nodeName ? { attemptId: source.id, sessionId: source.sessionId, nodeName } : null,
+  };
+}
+
 export type NewAttempt = { runId: string; flowNodeId: string; number: number; startedAt: Date; retryContext?: RetryContext | null };
 
 /**
