@@ -124,7 +124,7 @@ export default async function NeedsYouPage() {
                       </div>
                       <div className="ny-decide">
                         <span className="ny-label">Your decision</span>
-                        <HumanForm request={{ id: item.id, kind: "approve", round: item.round, questions: [] }} runId={item.runId} />
+                        <HumanForm request={{ id: item.id, kind: "approve", round: item.round, questions: [], editable: item.editable }} runId={item.runId} />
                       </div>
                     </div>
                   ) : item.kind === "turns" ? (

@@ -13,6 +13,7 @@ import {
   snapshotFlow,
   ticketKeys,
   topologicalOrder,
+  editableApproveInputs,
   type ApproveSubject,
   type TurnsSubject,
   type GrillQuestion,
@@ -308,6 +309,9 @@ export async function retryAs(deps: AppDeps, org: OrgContext, viewer: Viewer, ru
   return { ok: true };
 }
 
+/** An Approve request's text inputs, for Approve with edits. */
+const editableOf = (questions: unknown) => editableApproveInputs(questions as ApproveSubject | null).map((i) => ({ name: i.name, type: i.type, value: i.value as string }));
+
 /** Needs you (RUN-5, spec M3 §3): every open request, oldest first, with how long it waited. */
 export async function viewNeedsYou(deps: AppDeps, org: OrgContext) {
   const [rows, projects] = await Promise.all([openHumanRequests(deps.db, org.id), listProjects(deps.db, org.id)]);
@@ -329,6 +333,7 @@ export async function viewNeedsYou(deps: AppDeps, org: OrgContext) {
     waitedMs: now.getTime() - r.request.createdAt.getTime(),
     questions: r.request.kind === "grill" ? ((r.request.questions ?? []) as GrillQuestion[]) : [],
     subject: r.request.kind === "approve" ? ((r.request.questions as ApproveSubject | null)?.input ?? null) : null,
+    editable: r.request.kind === "approve" ? editableOf(r.request.questions) : [],
     turns: turnsOf(r.request),
   }));
 }
@@ -427,6 +432,7 @@ export async function viewRun(deps: AppDeps, org: OrgContext, runId: string, vie
             round: open.round,
             questions: open.kind === "grill" ? ((open.questions ?? []) as GrillQuestion[]) : [],
             subject: open.kind === "approve" ? ((open.questions as ApproveSubject | null)?.input ?? null) : null,
+            editable: open.kind === "approve" ? editableOf(open.questions) : [],
             turns: turnsOf(open),
           }
         : null,

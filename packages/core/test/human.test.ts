@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   FEEDBACK_HEADING,
+  APPROVE_EDIT_MAX,
+  applyApproveEdits,
   approvedOutputs,
   buildAgentPrompt,
   GRILL_CONFIRM_ID,
@@ -207,5 +209,30 @@ describe("approvedOutputs (FLW-2)", () => {
     expect(approvedOutputs({ input: plan }, [{ name: "approved", type: "spec" }])).toEqual([{ name: "approved", type: "spec", value: "P" }]);
     expect(approvedOutputs({ input: null }, [{ name: "plan", type: "plan" }])).toEqual([]);
     expect(approvedOutputs(null, [{ name: "plan", type: "plan" }])).toEqual([]);
+  });
+});
+
+describe("applyApproveEdits (Approve with edits)", () => {
+  const plan = { name: "plan", type: "plan", value: "1. Fix totals" };
+  const spec = { name: "spec", type: "spec", value: { a: 1 } };
+  const subject = { input: plan, inputs: [plan, spec] };
+
+  it("replaces an edited text input and names it, leaving the others as they were", () => {
+    expect(applyApproveEdits(subject, { plan: "1. Fix totals\r\n2. Add a test" })).toEqual({
+      ok: true,
+      subject: { input: { ...plan, value: "1. Fix totals\n2. Add a test" }, inputs: [{ ...plan, value: "1. Fix totals\n2. Add a test" }, spec] },
+      edited: ["plan"],
+    });
+  });
+
+  it("does not count an edit that only changes line endings, and reads a request stored before `inputs`", () => {
+    expect(applyApproveEdits({ input: plan }, { plan: "1. Fix totals" })).toEqual({ ok: true, subject: { input: plan, inputs: [plan] }, edited: [] });
+  });
+
+  it("refuses an input that is not text, an unknown one, an empty one and a too long one", () => {
+    expect(applyApproveEdits(subject, { spec: "x" })).toMatchObject({ ok: false, error: expect.stringContaining("only a plan, summary or text") });
+    expect(applyApproveEdits(subject, { other: "x" })).toMatchObject({ ok: false });
+    expect(applyApproveEdits(subject, { plan: "  \n" })).toMatchObject({ ok: false, error: "“plan” cannot be empty." });
+    expect(applyApproveEdits(subject, { plan: "x".repeat(APPROVE_EDIT_MAX + 1) })).toMatchObject({ ok: false, error: expect.stringContaining("longer than") });
   });
 });

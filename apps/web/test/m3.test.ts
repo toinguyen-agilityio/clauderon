@@ -112,6 +112,40 @@ async function waitAt(runId: string, flowNodeId: string, kind: "approve" | "gril
 }
 
 describe("Approve and Reject (spec M3 §2.1)", () => {
+  it("Approve with edits passes the edited plan on, names what was edited and records it in the audit", async () => {
+    const f = await fixture();
+    const { runId, nodeId } = await planRun(f);
+    const { attempt, request } = await waitAt(runId, nodeId("Approve a plan"), "approve");
+
+    expect(await respondAs(deps, org, f.bo, request.id, { decision: "approve", edits: { plan: "1. Fix totals\r\n2. Keep the old API" } })).toEqual({ ok: true });
+
+    const outputs = await db.select().from(schema.output);
+    expect(outputs).toEqual([expect.objectContaining({ attemptId: attempt.id, name: "plan", type: "plan", value: "1. Fix totals\n2. Keep the old API" })]);
+    const [answered] = await db.select().from(schema.humanRequest).where(sql`${schema.humanRequest.id} = ${request.id}`);
+    expect(answered!.response).toEqual({ decision: "approve", edited: ["plan"] });
+    expect((await audit()).find((e) => e.action === "run.approve")).toMatchObject({ actorEmail: "bo@example.com", detail: { edited: true } });
+
+    const view = await viewRun(deps, org, runId);
+    if (view === "not-found") throw new Error("no run");
+    const round = view.timeline.find((n) => n.name === "Approve a plan")!.attempts[0]!.rounds[0]!;
+    expect(round.response).toEqual({ decision: "approve", edited: ["plan"] });
+  });
+
+  it("offers the text inputs for editing and refuses an empty edit without answering the request", async () => {
+    const f = await fixture();
+    const { runId, nodeId } = await planRun(f);
+    const { request } = await waitAt(runId, nodeId("Approve a plan"), "approve");
+
+    const view = await viewRun(deps, org, runId);
+    if (view === "not-found") throw new Error("no run");
+    expect(view.timeline.find((n) => n.name === "Approve a plan")!.openRequest!.editable).toEqual([{ name: "plan", type: "plan", value: "1. Fix totals" }]);
+    expect((await viewNeedsYou(deps, org))[0]!.editable).toEqual([{ name: "plan", type: "plan", value: "1. Fix totals" }]);
+
+    expect(await respondAs(deps, org, f.bo, request.id, { decision: "approve", edits: { plan: " " } })).toEqual({ ok: false, error: "“plan” cannot be empty." });
+    const [open] = await db.select().from(schema.humanRequest).where(sql`${schema.humanRequest.id} = ${request.id}`);
+    expect(open!.respondedAt).toBeNull();
+  });
+
   it("T3-2: Approve passes the input through as the Output, the Run continues and the Gateway is told; audited", async () => {
     const f = await fixture();
     const { runId, nodeId } = await planRun(f);

@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
+  applyApproveEdits,
   approvedOutputs,
   checkAnswers,
   type ApproveSubject,
@@ -59,7 +60,8 @@ export async function askHuman(db: Db, input: AskHumanInput): Promise<number | n
 }
 
 /** `pending` (#274): question ids the person leaves still open, asked again before the Grill finishes. */
-export type HumanAction = { decision: "approve" } | { decision: "reject"; feedback: string } | { decision: "answer"; answers: GrillAnswers; pending?: string[] };
+/** `edits`: Approve with edits, the new text of each edited input by its name. */
+export type HumanAction = { decision: "approve"; edits?: Record<string, string> } | { decision: "reject"; feedback: string } | { decision: "answer"; answers: GrillAnswers; pending?: string[] };
 
 export type RespondResult =
   | { ok: true; runId: string; machineId: string | null; decision: HumanAction["decision"]; flowNodeId: string }
@@ -99,6 +101,8 @@ export async function respondToHuman(db: Db, orgId: string, requestId: string, a
     const snapshot = r.flowSnapshot as FlowSnapshot;
     const node = snapshot.nodes.find((n) => n.id === a.flowNodeId);
     let response: HumanResponse;
+    // What an Approve passes through: its inputs, with a person's edits (Approve with edits).
+    let approved = request.questions as ApproveSubject | null;
     if (request.kind === "turns") {
       // Continue (approve) resumes the same session with more turns; Stop (reject) fails the Node (#218).
       if (action.decision === "answer") return { ok: false, reason: "invalid", error: "This Node asks for Continue or Stop." } as const;
@@ -130,7 +134,10 @@ export async function respondToHuman(db: Db, orgId: string, requestId: string, a
         if (!feedback) return { ok: false, reason: "invalid", error: "Reject needs feedback for the next try." } as const;
         response = { decision: "reject", feedback };
       } else {
-        response = { decision: "approve" };
+        const edits = applyApproveEdits(request.questions as ApproveSubject | null, action.edits ?? {});
+        if (!edits.ok) return { ok: false, reason: "invalid", error: edits.error } as const;
+        approved = edits.subject;
+        response = edits.edited.length > 0 ? { decision: "approve", edited: edits.edited } : { decision: "approve" };
       }
     } else {
       if (action.decision !== "answer") return { ok: false, reason: "invalid", error: "This Node asks for answers." } as const;
@@ -142,8 +149,8 @@ export async function respondToHuman(db: Db, orgId: string, requestId: string, a
 
     await tx.update(humanRequest).set({ response, respondedByEmail: actorEmail, respondedAt: now }).where(eq(humanRequest.id, requestId));
     if (response.decision === "approve") {
-      // Every input passes through unchanged as the Output of the same type (FLW-2).
-      const passed = approvedOutputs(request.questions as ApproveSubject | null, node?.outputs ?? []);
+      // Every input passes through as the Output of the same type (FLW-2), as edited if it was.
+      const passed = approvedOutputs(approved, node?.outputs ?? []);
       await tx.update(attempt).set({ state: "succeeded", endedAt: now }).where(eq(attempt.id, a.id));
       if (passed.length > 0) await tx.insert(output).values(passed.map((o) => ({ attemptId: a.id, name: o.name, type: o.type, value: o.value as object })));
       await tx.update(run).set({ state: "running" }).where(eq(run.id, r.id));
@@ -165,6 +172,7 @@ export async function respondToHuman(db: Db, orgId: string, requestId: string, a
         node: node?.name ?? a.flowNodeId,
         round: request.round,
         ...(response.decision === "reject" ? { feedback: response.feedback } : {}),
+        ...(response.decision === "approve" && response.edited ? { edited: true } : {}),
       },
     });
     return { ok: true, runId: r.id, machineId: r.machineId, decision: response.decision, flowNodeId: a.flowNodeId } as const;
