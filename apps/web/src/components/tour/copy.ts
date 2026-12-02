@@ -12,7 +12,6 @@ type Table = {
     skip: string;
     done: string;
     progress: string;
-    takeTheTour: string;
     dismiss: string;
     language: string;
     noWait: string;
@@ -46,7 +45,6 @@ export const COPY: Record<Lang, Table> = {
       skip: "Skip",
       done: "Finish",
       progress: "Step {n} of {total}",
-      takeTheTour: "Take the tour",
       dismiss: "Not now",
       language: "Tiếng Việt",
       noWait: "Waiting for the Pull request: it appears here once the Run opens one.",
@@ -78,7 +76,6 @@ export const COPY: Record<Lang, Table> = {
       skip: "Bỏ qua",
       done: "Xong",
       progress: "Bước {n}/{total}",
-      takeTheTour: "Xem hướng dẫn",
       dismiss: "Để sau",
       language: "English",
       noWait: "Đang chờ Pull request: nó xuất hiện ở đây khi Run mở một cái.",
