@@ -526,6 +526,12 @@ h1 .small, h2 .small { font-family: var(--font-ui); letter-spacing: 0; color: va
 
 /* sidebar: Charcoal surface, Electric Blue mark and icon on the active item */
 .side { background: var(--side-bg); color: var(--side-fg); border-right-color: var(--side-line); }
+.side { scrollbar-width: thin; scrollbar-color: var(--side-line) transparent; }
+.side::-webkit-scrollbar { width: 6px; }
+.side::-webkit-scrollbar-track { background: transparent; }
+.side::-webkit-scrollbar-thumb { background: var(--side-line); border-radius: 3px; }
+.side::-webkit-scrollbar-thumb:hover { background: var(--side-fg3); }
+.side::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 .side .brand-sub, .side .faint { color: var(--side-fg3); }
 .brand-name { font-family: var(--font-display); font-weight: 600; color: var(--side-fg); }
 .brand-mark { background: var(--mark); color: var(--on-mark); border-radius: var(--r-sm); font-family: var(--font-mono); }

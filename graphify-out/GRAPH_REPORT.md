@@ -1,209 +1,236 @@
-# Graph Report - 558c5721-8561-4ce7-8804-8e22d0815fe6  (2026-12-01)
+# Graph Report - clauderon  (2026-12-02)
 
 ## Corpus Check
-- 509 files · ~464,994 words
+- 513 files · ~560,158 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 13 file(s) not represented in the graph (top: (none) 5, .css 3, .example 2)
+- Unclassified: 12 file(s) not represented in the graph (top: (none) 4, .css 3, .example 2)
 
 ## Summary
-- 3972 nodes · 10623 edges · 171 communities (160 shown, 11 thin omitted)
-- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 307 edges (avg confidence: 0.89)
+- 4743 nodes · 12232 edges · 198 communities (179 shown, 19 thin omitted)
+- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 425 edges (avg confidence: 0.89)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `3b7e7d5f`
+- Built from commit: `c8f7e59b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - inspector.ts
-- protocol/src/index.ts
+- core/src/index.ts
 - RunEngine
-- [versionId]/page.tsx
-- org-switcher.tsx
-- db/src/schema.ts
-- Changelog
-- host-agent/src/main.ts
-- dependencies
-- flow-canvas.tsx
+- agent.mjs
+- deps
+- node-file.ts
+- Needs-you and run pages
+- Agent main and CLI
+- Web dependencies
+- Flow canvas geometry
 - env
 - (app)/layout.tsx
-- library-view.ts
+- Node library UI
 - FakeAgent
-- machines/[id]/page.tsx
-- check
-- machine-link.ts
-- tickets/page.tsx
-- host-agent/package.json
+- machines/page.tsx
+- CI workflow
+- MachineLinks
+- normalizeParams
+- Host-agent dependencies
 - server/github-access.ts
 - agent-install.ts
-- service.ts
-- fakes.ts
-- package.json
-- notifications-live.tsx
-- ref_node_crypto
-- server/github.ts
-- flow-file.ts
-- update.ts
-- run-flow-diagram.tsx
+- Agent service install
+- react
+- Root tooling
+- flow-drafts.ts
+- pair.ts
+- FakeGitHub
+- core/src/index.ts
+- health.test.ts
+- build-flow.tsx
 - db/package.json
-- M2 — Flows and scheduling
-- m1.test.ts
+- validateFlow
+- markdown-text.tsx
 - recordAudit
 - gateway/package.json
 - tour-provider.tsx
 - deps
 - services
-- live-hub.ts
+- Db
 - Clauderon — Requirements v1 (final)
 - M1 — Walking skeleton
-- with
-- Agent
-- release-signing.test.ts
-- Web app endpoints
+- agent-dist.ts
+- runCommand
+- history/page.tsx
 - flow-node.tsx
 - flow-editor.tsx
-- db/src/machines.ts
-- web/package.json
+- flow-editor-model.test.ts
+- core/src/index.ts
+- generateCheck
 - README.md
-- build-flow.tsx
-- server/access.ts
-- features/package.json
+- "../../node_modules/.pnpm/ws@8.23.0/node_modules/ws/lib/websocket.js"
+- runCommand
+- tickets.ts
 - src/flows.ts
 - testing/package.json
-- ref_node_path
+- bundle.mjs
 - deploy.sh
-- Architecture overview
+- db/src/schema.ts
 - compilerOptions
-- Database schema and migration guide
+- server.test.ts
 - steps
-- flows-list.tsx
+- flows/page.tsx
 - gateway/src/main.ts
-- server/machines.ts
+- clone
 - Deploying Clauderon
-- gateway/test/m3.test.ts
+- convertBaseSchema
 - server/runs.ts
-- flow.ts
+- run.ts
 - environment
 - postgres
 - server/flows.ts
 - protocol/package.json
 - tasks
-- doctor.ts
-- build-report.mjs
-- settings/actions.ts
+- ref_node_path
+- agent.json/route.ts
+- settings/forms.tsx
 - compose.yml
-- org-link.tsx
+- doctor.ts
 - core/package.json
-- agent.ts
+- app/layout.tsx
 - start.ts
 - postgres
-- agent-signed-check.yml
+- members/page.tsx
 - M4 — Refinement and release
-- Deployment guide
+- claude.ts
 - web
 - gateway
 - backup.sh
 - migrate
 - healthcheck
 - build
-- Installation guide
-- db/src/human.ts
+- flow.ts
+- runner.ts
 - Clauderon
-- Troubleshooting guide
+- Contributing
 - server.test.ts
-- gateway-ticket/route.ts
+- src/runs.ts
 - org.ts
 - after-pr-merge.mjs
 - pnpm-workspace.yaml
 - { GET, POST }
-- claude.ts
-- ListSkeleton
-- src/library.ts
-- workspace.ts
+- flow
+- 4. Starting Runs
+- flow.ts
+- ticket-status.test.ts
 - categories
-- web/test/m3.test.ts
-- release-signing.mjs
+- m1.test.ts
+- org-link.tsx
 - M3 — People in the loop
-- Remove Dry-run; keep the editor's Test run
-- 3. Day by day
-- pull_request_template.md
+- gateway/tsconfig.json
+- host-agent/tsconfig.json
+- CONTRIBUTING.md
 - cloudflared
 - Clauderon at a glance
-- handlers.test.ts
+- members/page.tsx
 - server/projects.ts
 - Clauderon
 - Link
 - DESIGN.md
 - M0 — Foundations
-- TurnRecorder
-- scripts
-- Environment variables
-- Issue tracker: GitHub
-- Language
-- bundle.mjs
+- config
 - runNode
+- core/tsconfig.json
+- Issue tracker: GitHub
+- FlowDrafts
+- run-engine.ts
+- .advance
 - Log a bug
-- Each Member runs on their own Machine, paired to a public app
+- doctor.ts
 - Domain Docs
-- log-retention.ts
+- tour-component.test.tsx
 - Pods push and open pull requests with their own git/gh login
 - Flows are typed DAGs without cycles, run one Node at a time
 - Pods are per-Member Docker containers on one Pod Host, driven by a Host Agent
-- draft-view.ts
-- Payload
+- The web app runs on Vercel, with an always-on Gateway for long-lived connections
+- MachineWatch
 - AGENTS.md
-- databases
+- generateStringFormatCheck
 - org-admin.ts
-- human-form.tsx
-- react
-- LinkSocket
-- host-agent/src/nodes.ts
+- mask
+- ticket-status-after-merge.md
+- compilerOptions
+- machine-parts.tsx
 - Steps
-- core/src/index.ts
-- flow-drafts.ts
+- mask
+- LinkSocket
 - messages.ts
-- audit/page.tsx
-- vitest
+- flow
+- db/test/flow-history.test.ts
 - server/orgs.ts
-- report.js
-- run-engine.ts
-- run-engine.test.ts
-- Spike: forking a Claude session for the next Node (ADR 0015)
-- ticket-status.test.ts
+- webUrl
+- run-attachment.ts
+- run-attachment.ts
+- result
+- isRecursive
+- connect
 - run-live.tsx
-- needs-you/page.tsx
-- The whole app is self-hosted on the Pod Host and reached over Tailscale
-- 0010-the-github-token-is-set-on-the-projects-page.md
-- Shared conventions
+- node-file.ts
+- [token]/page.tsx
+- report.js
 - OrgRole
 - Contributing
 - The web app runs on Vercel, with an always-on Gateway for long-lived connections
-- ticket-status-after-merge.md
-- Spike M0-02: Claude Code headless in the Pod image
-- flowChangedSinceRun
+- 5. Domain core (`packages/core`)
+- value
+- MemorySocket
+- compilerOptions
+- target
 - agent-smoke.ts
+- db/src/nodes.ts
 - Organizations are the tenant boundary
+- _isoDateTime
+- _overwrite
+- The Agent bundle is signed on CI with a key the web server never has
+- "../../node_modules/.pnpm/ws@8.23.0/node_modules/ws/lib/buffer-util.js"
+- "../../node_modules/.pnpm/ws@8.23.0/node_modules/ws/lib/websocket-server.js"
+- _stringFormat
+- disk.ts
+- src/github-access.ts
+- gateway/tsconfig.json
+- "../../node_modules/.pnpm/ws@8.23.0/node_modules/ws/lib/extension.js"
+- "../../node_modules/.pnpm/ws@8.23.0/node_modules/ws/lib/permessage-deflate.js"
+- "../../node_modules/.pnpm/ws@8.23.0/node_modules/ws/lib/validation.js"
+- host-agent/tsconfig.json
+- Run attachments reach the Machine through the Gateway, stored encrypted until delivered
+- core/tsconfig.json
+- db/tsconfig.json
+- features/tsconfig.json
+- protocol/tsconfig.json
+- testing/tsconfig.json
+- "../../node_modules/.pnpm/ws@8.23.0/node_modules/ws/lib/sender.js"
+- _ipv4
+- _ipv6
+- "../../node_modules/.pnpm/ws@8.23.0/node_modules/ws/lib/subprotocol.js"
+- Clauderon docs
 
 ## God Nodes (most connected - your core abstractions)
 1. `deps()` - 119 edges
-2. `requireOrg` - 91 edges
-3. `vitest` - 91 edges
-4. `Db` - 66 edges
-5. `react` - 64 edges
-6. `Link()` - 64 edges
-7. `RunEngine` - 47 edges
-8. `Icon` - 45 edges
-9. `revalidateOrg()` - 43 edges
-10. `recordAudit()` - 43 edges
+2. `normalizeParams()` - 92 edges
+3. `vitest` - 92 edges
+4. `requireOrg` - 91 edges
+5. `Db` - 66 edges
+6. `react` - 64 edges
+7. `Link()` - 64 edges
+8. `RunEngine` - 47 edges
+9. `Icon` - 45 edges
+10. `revalidateOrg()` - 43 edges
 
 ## Surprising Connections (you probably didn't know these)
-- ``/browser?ticket=<ticket>` (browser ⇄ Gateway)` --references--> `attemptId()`  [INFERRED]
-  docs/api.md → apps/gateway/test/log-retention.test.ts
+- `9.3 Spec questions (2026-11-16)` --references--> `issue()`  [INFERRED]
+  docs/requirements/v1-requirements.md → apps/host-agent/signed/agent.mjs
 - `Architecture` --references--> `System`  [INFERRED]
   CLAUDE.md → apps/host-agent/src/system.ts
-- ``POST /api/flows/{id}/start`` --references--> `startFromForm()`  [INFERRED]
-  docs/api.md → apps/web/src/server/start.ts
+- `5. Risks and what to cut` --references--> `result()`  [INFERRED]
+  docs/roadmap/v1-seven-day-plan.md → apps/host-agent/test/turns.test.ts
 - `10. Slices` --references--> `canConnect()`  [INFERRED]
   docs/specs/m2-flows-and-scheduling.md → packages/core/src/flow.ts
 - `9. Seeds (FLW-8)` --references--> `validateFlow()`  [INFERRED]
@@ -212,143 +239,143 @@
 ## Import Cycles
 - 2-file cycle: `packages/db/src/flow-history.ts -> packages/db/src/flows.ts -> packages/db/src/flow-history.ts`
 
-## Communities (171 total, 11 thin omitted)
+## Communities (198 total, 19 thin omitted)
 
 ### Community 0 - "inspector.ts"
-Cohesion: 0.09
-Nodes (28): inspectorOf(), withCalls(), base, attemptTokens(), BYTES_PER_TOKEN, Call, EDITING_TOOLS, EXPLORING_CALLS (+20 more)
+Cohesion: 0.10
+Nodes (25): inspectorOf(), withCalls(), base, BYTES_PER_TOKEN, Call, EDITING_TOOLS, EXPLORING_CALLS, EXPLORING_TOOLS (+17 more)
 
-### Community 1 - "protocol/src/index.ts"
+### Community 1 - "core/src/index.ts"
 Cohesion: 0.09
-Nodes (35): BrowserHub, BrowserHubOptions, ADR-0008, operators, sessionFor(), checkGoogleSignIn(), clauderonAdapter(), orNull() (+27 more)
+Nodes (35): BrowserHub, operators, sessionFor(), clauderonAdapter(), orNull(), toUser(), member(), signInWithCookie() (+27 more)
 
 ### Community 2 - "RunEngine"
-Cohesion: 0.14
-Nodes (12): RunEngine, SnapshotNode, attachmentsOfRun(), getMachine(), attemptsOfRun(), finishAttempt(), getRunContext(), moveRun() (+4 more)
+Cohesion: 0.17
+Nodes (6): createGateway(), MachineService, RunEngine, moveRun(), runsOfMachine(), Payload
 
-### Community 3 - "[versionId]/page.tsx"
-Cohesion: 0.13
-Nodes (20): cloneVersionAction(), restoreVersionAction(), VersionActions(), dynamic, FIELD, FlowVersionPage(), KIND, LinkRow() (+12 more)
+### Community 3 - "agent.mjs"
+Cohesion: 0.01
+Nodes (74): acknowledge(), _any(), attachSchema(), base64ToUint8Array(), base64urlToUint8Array(), capSize(), _catch(), _catch2() (+66 more)
 
-### Community 4 - "org-switcher.tsx"
-Cohesion: 0.12
-Nodes (25): acceptAction(), createOrgAction(), declineAction(), OrgFormState, ADR-0013, useOrgSwitching(), Invitation, InvitationCard() (+17 more)
+### Community 4 - "deps"
+Cohesion: 0.04
+Nodes (101): AccessDeniedPage(), dynamic, dynamic, POST(), ADR-0011, ADR-0013, dynamic, GET() (+93 more)
 
-### Community 5 - "db/src/schema.ts"
+### Community 5 - "node-file.ts"
 Cohesion: 0.05
-Nodes (39): FlowChange, FlowLock, ChangeNodeResult, LibraryRow, ADR-0013, allowlistEntry, artifact, attemptState (+31 more)
+Nodes (39): FlowChange, CloneVersionResult, FlowHistoryEntry, FlowVersionRow, RecordVersion, RestoreFlowResult, ADR-0013, allowlistEntry (+31 more)
 
-### Community 6 - "Changelog"
+### Community 6 - "Needs-you and run pages"
 Cohesion: 0.05
 Nodes (42): [0.10.0] - 2026-11-26, [0.11.0] - 2026-11-26, [0.12.0] - 2026-11-27, [0.1.0] - 2026-11-20, [0.2.0] - 2026-11-20, [0.3.0] - 2026-11-23, [0.4.0] - 2026-11-24, [0.5.0] - 2026-11-24 (+34 more)
 
-### Community 7 - "host-agent/src/main.ts"
+### Community 7 - "Agent main and CLI"
 Cohesion: 0.08
-Nodes (47): registerDraftHandlers(), findBash(), localSystem(), signalGroup(), ADR-0006, checkLogins(), agentBinDir(), ask() (+39 more)
+Nodes (41): MachineUsageReader, findBash(), agentBinDir(), ask(), [command = "run", ...args], doctorCommand(), doctorFor(), gatewayOf() (+33 more)
 
-### Community 8 - "dependencies"
-Cohesion: 0.08
-Nodes (24): dependencies, @clauderon/core@workspace:*, @clauderon/db@workspace:*, @clauderon/protocol@workspace:*, driver.js@^1.14.0, next@^16.4.6, next-auth@5.0.0-beta.32, react@^19.3.1 (+16 more)
+### Community 8 - "Web dependencies"
+Cohesion: 0.06
+Nodes (46): dependencies, @clauderon/core@workspace:*, @clauderon/db@workspace:*, @clauderon/protocol@workspace:*, driver.js@^1.14.0, next@^16.4.6, next-auth@5.0.0-beta.32, react@^19.3.1 (+38 more)
 
-### Community 9 - "flow-canvas.tsx"
-Cohesion: 0.14
-Nodes (34): boundsOf(), centerOn(), clampZoom(), edgePath(), FAR_ZOOM, fitBounds(), intersects(), MAX_ZOOM (+26 more)
+### Community 9 - "Flow canvas geometry"
+Cohesion: 0.12
+Nodes (36): boundsOf(), centerOn(), clampZoom(), edgePath(), FAR_ZOOM, fitBounds(), intersects(), MAX_ZOOM (+28 more)
 
 ### Community 10 - "env"
 Cohesion: 0.10
 Nodes (20): env, if, runs-on, steps, GH_TOKEN, PR, PR_BODY, REPO (+12 more)
 
 ### Community 11 - "(app)/layout.tsx"
-Cohesion: 0.07
-Nodes (36): AccessDeniedPage(), dynamic, needsYouAction(), tourFactsAction(), AppLayout(), jetbrains, metadata, roboto (+28 more)
+Cohesion: 0.06
+Nodes (39): @testing-library/react@^16.3.3, needsYouAction(), tourFactsAction(), AppLayout(), jetbrains, metadata, roboto, signOut (+31 more)
 
-### Community 12 - "library-view.ts"
-Cohesion: 0.10
-Nodes (43): kindIcon(), NodeLibrary(), Signature(), SignaturePort, ImportNodes(), LibraryList(), NodeCard(), NodeDialog() (+35 more)
+### Community 12 - "Node library UI"
+Cohesion: 0.12
+Nodes (40): kindIcon(), NodeLibrary(), Signature(), ImportNodes(), LibraryList(), NodeCard(), NodeDialog(), deleteBlocker() (+32 more)
 
 ### Community 13 - "FakeAgent"
-Cohesion: 0.16
-Nodes (6): Clock, systemClock, TimerHandle, FakeAgent, HelloOverrides, Responder
+Cohesion: 0.13
+Nodes (8): Clock, controlMessage(), Envelope, serialize(), ResumeBuffer, FakeAgent, HelloOverrides, Responder
 
-### Community 14 - "machines/[id]/page.tsx"
-Cohesion: 0.05
-Nodes (79): AllowlistPage(), approvePairingAction(), checkLoginsAction(), lookUpPairingAction(), MachineFormState, PairFormState, removeMachineAction(), setSettingsAction() (+71 more)
+### Community 14 - "machines/page.tsx"
+Cohesion: 0.06
+Nodes (75): AllowlistPage(), approvePairingAction(), checkLoginsAction(), lookUpPairingAction(), MachineFormState, PairFormState, removeMachineAction(), setSettingsAction() (+67 more)
 
-### Community 15 - "check"
+### Community 15 - "CI workflow"
 Cohesion: 0.08
 Nodes (25): env, runs-on, services, steps, POSTGRES_DB, POSTGRES_PASSWORD, POSTGRES_USER, TEST_DATABASE_URL (+17 more)
 
-### Community 16 - "machine-link.ts"
-Cohesion: 0.10
+### Community 16 - "MachineLinks"
+Cohesion: 0.11
 Nodes (14): Handler, HeartbeatListener, HelloListener, Link, MachineLinks, MachineLinksOptions, ADR-0006, markAllMachinesDisconnected() (+6 more)
 
-### Community 17 - "tickets/page.tsx"
-Cohesion: 0.16
-Nodes (21): syncTicketsAction(), dynamic, queryOf(), Search, TicketsPage(), FilterLink(), FilterResults(), Filters (+13 more)
+### Community 17 - "normalizeParams"
+Cohesion: 0.02
+Nodes (116): _array(), _base64(), base642(), _base64url(), base64url2(), _bigint(), bigint2(), bigint3() (+108 more)
 
-### Community 18 - "host-agent/package.json"
+### Community 18 - "Host-agent dependencies"
 Cohesion: 0.08
 Nodes (32): dependencies, @clauderon/core@workspace:*, @clauderon/protocol@workspace:*, dockerode@^5.0.1, ws@^8.23.0, devDependencies, @clauderon/testing@workspace:*, esbuild@0.28.2 (+24 more)
 
 ### Community 19 - "server/github-access.ts"
-Cohesion: 0.13
-Nodes (21): Viewer, appGitHubToken(), canManageGitHubToken(), GitHubAccessDeps, GitHubAccessView, removeGitHubToken(), saveGitHubToken(), SaveTokenResult (+13 more)
+Cohesion: 0.18
+Nodes (16): canManageGitHubToken(), GitHubAccessDeps, GitHubAccessView, removeGitHubToken(), saveGitHubToken(), SaveTokenResult, ADR-0010, ADR-0013 (+8 more)
 
 ### Community 20 - "agent-install.ts"
 Cohesion: 0.09
-Nodes (37): server, dynamic, GET(), ADR-0006, ADR-0014, dynamic, GET(), ADR-0006 (+29 more)
+Nodes (36): server, dynamic, GET(), ADR-0006, ADR-0014, dynamic, GET(), ADR-0006 (+28 more)
 
-### Community 21 - "service.ts"
+### Community 21 - "Agent service install"
 Cohesion: 0.15
-Nodes (26): installCommand(), Exec, installService(), launchdPath(), launchdPlist(), logFile(), SERVICE_LABEL, serviceArgs() (+18 more)
+Nodes (26): systemdUnit(), Exec, installService(), launchdPath(), launchdPlist(), logFile(), SERVICE_LABEL, serviceArgs() (+18 more)
 
-### Community 22 - "fakes.ts"
-Cohesion: 0.09
-Nodes (12): EXEC_ARGS, ExecOptions, OutputListener, ProcessHandle, Signal, DIR, ExecCall, ExecReply (+4 more)
+### Community 22 - "react"
+Cohesion: 0.07
+Nodes (18): TOKEN_GUIDANCE, NO_FORK, UNKNOWN_SESSION, EXEC_ARGS, ExecOptions, OutputListener, ProcessHandle, Signal (+10 more)
 
-### Community 23 - "package.json"
+### Community 23 - "Root tooling"
 Cohesion: 0.07
 Nodes (31): devDependencies, eslint@^10.15.0, tsx@^4.23.15, turbo@^2.11.11, @types/node@^26.6.6, typescript@~6.0.3, typescript-eslint@^8.72.2, vitest@^5.1.0 (+23 more)
 
-### Community 24 - "notifications-live.tsx"
+### Community 24 - "flow-drafts.ts"
 Cohesion: 0.16
-Nodes (22): currentPermission(), NotificationsProvider(), NotificationsToggle(), NotifySetting, Setting, storage(), Toast, ADR-0013 (+14 more)
+Nodes (17): currentPermission(), NotificationsProvider(), NotificationsToggle(), storage(), at(), chooseDisplay(), Display, KINDS (+9 more)
 
-### Community 25 - "ref_node_crypto"
-Cohesion: 0.08
-Nodes (29): attachmentDownloader(), checkGateway(), GatewayCheck, skew(), ADR-0007, ADR-0011, httpBase(), pair() (+21 more)
+### Community 25 - "pair.ts"
+Cohesion: 0.06
+Nodes (38): buildId, bundle, dist, manifest, ADR-0007, ADR-0014, release, root (+30 more)
 
-### Community 26 - "server/github.ts"
-Cohesion: 0.09
-Nodes (16): ApiIssue, fetchJson(), gitHubApi(), request(), ADR-0010, withCachedPullRequests(), pull(), setup() (+8 more)
+### Community 26 - "FakeGitHub"
+Cohesion: 0.10
+Nodes (13): ApiIssue, ADR-0010, withCachedPullRequests(), pull(), setup(), GitHubReader, Issue, OpenPullRequest (+5 more)
 
-### Community 27 - "flow-file.ts"
-Cohesion: 0.11
-Nodes (20): exportMyFlow(), Consequences, Considered Options, Flow Drafts run Claude Code on the Member's Machine, outside any Run, buildFlowFile(), ENTRY_KINDS, fail(), FATAL (+12 more)
+### Community 27 - "core/src/index.ts"
+Cohesion: 0.12
+Nodes (19): Consequences, Considered Options, Flow Drafts run Claude Code on the Member's Machine, outside any Run, buildFlowFile(), ENTRY_KINDS, fail(), FATAL, FLOW_FILE_FORMAT (+11 more)
 
-### Community 28 - "update.ts"
-Cohesion: 0.13
-Nodes (16): SignResult, latestAgent(), refuseManifest(), sha256(), ADR-0007, ADR-0014, updateAgent(), UpdateOptions (+8 more)
+### Community 28 - "health.test.ts"
+Cohesion: 0.21
+Nodes (10): SignResult, latestAgent(), refuseManifest(), sha256(), ADR-0007, ADR-0014, updateAgent(), UpdateOptions (+2 more)
 
-### Community 29 - "run-flow-diagram.tsx"
-Cohesion: 0.19
-Nodes (14): CanvasEdge, CanvasNode, currentNodeId(), DiagramEdgeState, diagramEdgeStates(), diagramPositions(), DiagramState, diagramState() (+6 more)
+### Community 29 - "build-flow.tsx"
+Cohesion: 0.18
+Nodes (15): CanvasEdge, CanvasNode, currentNodeId(), DiagramEdgeState, diagramEdgeStates(), diagramPositions(), DiagramState, diagramState() (+7 more)
 
 ### Community 30 - "db/package.json"
 Cohesion: 0.09
-Nodes (24): dependencies, @clauderon/core@workspace:*, drizzle-orm@^0.45.4, devDependencies, drizzle-kit@^0.31.11, @types/pg@^8.23.1, exports, ./migrate (+16 more)
+Nodes (25): dependencies, @clauderon/core@workspace:*, drizzle-orm@^0.45.4, pg@^8.23.1, devDependencies, drizzle-kit@^0.31.11, @types/pg@^8.23.1, exports (+17 more)
 
-### Community 31 - "M2 — Flows and scheduling"
-Cohesion: 0.12
-Nodes (15): 10. Slices, 1. Scope, 2. Flows page, 4. Node library (FLW-1, FLW-9, FLW-10), 5. Flow edit lock (FLW-7), 6. Slots, limits and the queue (POD-2, POD-3, POD-6), 7. Dry-run (removed), 8. Second Member (A6) (+7 more)
+### Community 31 - "validateFlow"
+Cohesion: 0.22
+Nodes (9): 10. Slices, 1. Scope, 2. Flows page, 4. Node library (FLW-1, FLW-9, FLW-10), 5. Flow edit lock (FLW-7), 6. Slots, limits and the queue (POD-2, POD-3, POD-6), 7. Dry-run (removed), 8. Second Member (A6) (+1 more)
 
-### Community 32 - "m1.test.ts"
-Cohesion: 0.12
-Nodes (36): pageOf(), Paging, compare(), sortRows(), AppDeps, OrgContext, ADR-0013, canRemoveMachine() (+28 more)
+### Community 32 - "markdown-text.tsx"
+Cohesion: 0.07
+Nodes (45): pageOf(), compare(), Key, Sort, SortDir, sortRows(), viewMachine(), viewMachines() (+37 more)
 
 ### Community 33 - "recordAudit"
-Cohesion: 0.17
-Nodes (27): exportNodesAction(), saveNodeAction(), copyName(), createMyFlow(), importMyFlow(), cloneMyNode(), CloneNodeOutcome, createMyNode() (+19 more)
+Cohesion: 0.18
+Nodes (26): exportNodesAction(), saveNodeAction(), copyName(), createMyFlow(), importMyFlow(), sameDefinition(), cloneMyNode(), CloneNodeOutcome (+18 more)
 
 ### Community 34 - "gateway/package.json"
 Cohesion: 0.10
@@ -356,85 +383,81 @@ Nodes (24): dependencies, @clauderon/core@workspace:*, @clauderon/db@workspace:*
 
 ### Community 35 - "tour-provider.tsx"
 Cohesion: 0.07
-Nodes (36): COPY, detectLang(), fill(), stepText(), Table, buildSteps(), FIX, has() (+28 more)
+Nodes (37): COPY, detectLang(), fill(), stepText(), Table, buildSteps(), FIX, has() (+29 more)
 
 ### Community 36 - "deps"
-Cohesion: 0.07
-Nodes (64): dynamic, POST(), ADR-0011, ADR-0013, createFlowAction(), flowActionAction(), saveFlowAction(), FlowPage() (+56 more)
+Cohesion: 0.08
+Nodes (50): createFlowAction(), flowActionAction(), cloneVersionAction(), restoreVersionAction(), VersionActions(), cloneNodeAction(), deleteNodeAction(), importNodesAction() (+42 more)
 
 ### Community 37 - "services"
-Cohesion: 0.09
-Nodes (23): envVarGroups, envVars, name, fromDatabase, fromGroup, generateValue, key, sync (+15 more)
+Cohesion: 0.07
+Nodes (31): databases, databaseName, ipAllowList, name, plan, postgresMajorVersion, region, user (+23 more)
 
-### Community 38 - "live-hub.ts"
-Cohesion: 0.10
-Nodes (22): add(), LiveHub, LogLine, send(), ADR-0013, hub(), memberSeesAttempt(), memberSeesRun() (+14 more)
+### Community 38 - "Db"
+Cohesion: 0.05
+Nodes (51): BrowserHubOptions, ADR-0008, Gateway, GatewayOptions, add(), LiveHub, LogLine, send() (+43 more)
 
 ### Community 39 - "Clauderon — Requirements v1 (final)"
 Cohesion: 0.07
-Nodes (30): 10. Glossary, 11. Related documents, 12. Next steps, 1. Overview, 2. Goals and success measures, 3. Scope, 4.1 Members and Projects, 4.2 Pods (+22 more)
+Nodes (29): 10. Glossary, 11. Related documents, 12. Next steps, 1. Overview, 2. Goals and success measures, 3. Scope, 4.1 Members and Projects, 4.2 Pods (+21 more)
 
 ### Community 40 - "M1 — Walking skeleton"
-Cohesion: 0.08
-Nodes (24): 1. Scope, 2.1 Create my Pod (POD-2), 2.2 Start and Stop (POD-6, part), 2.3 Pods page (POD-4), 2.4 Login checks (POD-5), 2.5 Web terminal (POD-9), 2. Pods, 3.1 Enable a Project (PRJ-1, PRJ-2) (+16 more)
+Cohesion: 0.09
+Nodes (23): 1. Scope, 2.1 Create my Pod (POD-2), 2.2 Start and Stop (POD-6, part), 2.3 Pods page (POD-4), 2.4 Login checks (POD-5), 2.5 Web terminal (POD-9), 2. Pods, 3.1 Enable a Project (PRJ-1, PRJ-2) (+15 more)
 
-### Community 41 - "with"
+### Community 41 - "agent-dist.ts"
 Cohesion: 0.07
 Nodes (35): if, permissions, runs-on, steps, AGENT_REQUIRE_PUBLIC_KEY, AGENT_SIGNING_KEY, BRANCH, GITHUB_TOKEN (+27 more)
 
-### Community 42 - "Agent"
-Cohesion: 0.16
-Nodes (3): Agent, Envelope, ResumeBuffer
-
-### Community 43 - "release-signing.test.ts"
+### Community 43 - "history/page.tsx"
 Cohesion: 0.10
 Nodes (23): args, previousPath, { privateKey, publicKey }, privatePath, publicPath, repo, root, rotate (+15 more)
 
-### Community 44 - "Web app endpoints"
-Cohesion: 0.10
-Nodes (20): `/agent` (Agent ⇄ Gateway), Agent distribution (public, no secrets), API documentation, Authentication at a glance, `/browser?ticket=<ticket>` (browser ⇄ Gateway), Error handling conventions, Gateway endpoints, `GET /agent/attachments/{id}` (+12 more)
+### Community 44 - "flow-node.tsx"
+Cohesion: 0.11
+Nodes (18): `/agent` (Agent ⇄ Gateway), Agent distribution (public, no secrets), API documentation, Authentication at a glance, Error handling conventions, Gateway endpoints, `GET /agent/attachments/{id}`, `GET /agent/check` (+10 more)
 
-### Community 45 - "flow-node.tsx"
-Cohesion: 0.12
-Nodes (20): CanvasHandle(), HandleType, FIcon, stroke, acceptsWire(), KIND_LABEL, NodeAction, NodeRunState (+12 more)
+### Community 45 - "flow-editor.tsx"
+Cohesion: 0.11
+Nodes (24): CanvasHandle(), HandleType, FIcon, stroke, acceptsWire(), KIND_LABEL, NodeAction, NodeRunState (+16 more)
 
-### Community 46 - "flow-editor.tsx"
-Cohesion: 0.08
-Nodes (41): GRID, CanvasConnection, FlowCanvasHandle, Selection, DEFAULT_NODE, Doc, FlowEditor(), GraphEdge (+33 more)
+### Community 46 - "flow-editor-model.test.ts"
+Cohesion: 0.09
+Nodes (38): GRID, isTyping(), DEFAULT_NODE, Doc, FlowEditor(), GraphEdge, isMac(), LibraryAnchor (+30 more)
 
-### Community 47 - "db/src/machines.ts"
-Cohesion: 0.07
-Nodes (31): PAIRING_ALPHABET, PAIRING_CODE_LENGTH, PAIRING_TTL_MS, ADR-0006, DeleteMachineResult, MACHINE_DEFAULT_SLOTS, MachineFacts, MachineLogins (+23 more)
+### Community 47 - "core/src/index.ts"
+Cohesion: 0.04
+Nodes (61): Viewer, approveMyPairing(), ApproveResult, canRemoveMachine(), LookUpResult, MACHINE_NAME_MAX, MachineSettingsInput, MachineView (+53 more)
 
-### Community 48 - "web/package.json"
-Cohesion: 0.15
-Nodes (17): devDependencies, @clauderon/testing@workspace:*, jsdom@^31.0.1, @testing-library/dom@^10.4.2, @testing-library/react@^16.3.3, @types/react@^19.3.0, @types/react-dom@^19.3.0, @clauderon/testing (+9 more)
+### Community 48 - "generateCheck"
+Cohesion: 0.06
+Nodes (73): addConstant(), addUserConstant(), codePointLength(), codePointLengthVar(), comparisonOperand(), compileChild(), dropsWhenAbsent(), emitOwnKeys() (+65 more)
 
 ### Community 49 - "README.md"
-Cohesion: 0.16
-Nodes (6): Releases and the repo graph, Considered Options, Run attachments reach the Machine through the Gateway, stored encrypted until delivered, Triage Labels, Clauderon docs, Decision records
+Cohesion: 0.21
+Nodes (4): Releases and the repo graph, Consequences, Considered Options, Each Member runs on their own Machine, paired to a public app
 
-### Community 50 - "build-flow.tsx"
-Cohesion: 0.13
-Nodes (16): importFlowAction(), BuildAvailability, BuildFlow(), Composer(), Draft, DraftPreview(), EXAMPLES, Phase (+8 more)
-
-### Community 51 - "server/access.ts"
+### Community 50 - ""../../node_modules/.pnpm/ws@8.23.0/node_modules/ws/lib/websocket.js""
 Cohesion: 0.12
-Nodes (25): COUNT, dynamic, ADR-0013, WelcomePage(), context(), GoogleSignIn, orgForRequest(), ADR-0013 (+17 more)
+Nodes (16): "../../node_modules/.pnpm/ws@8.23.0/node_modules/ws/lib/websocket.js"(), abortHandshake(), emitErrorAndClose(), initAsClient(), receiverOnConclude(), receiverOnError(), receiverOnFinish(), resume() (+8 more)
 
-### Community 52 - "features/package.json"
+### Community 51 - "runCommand"
+Cohesion: 0.05
+Nodes (60): acquireLock(), add(), agentBinDir(), alive(), ask(), attachmentDownloader(), attachmentName(), checkClaude() (+52 more)
+
+### Community 52 - "tickets.ts"
 Cohesion: 0.14
 Nodes (14): dependencies, zod@^4.6.7, exports, zod, name, private, scripts, build:file (+6 more)
 
 ### Community 53 - "src/flows.ts"
-Cohesion: 0.10
-Nodes (47): Task 5: Scope Flows and Nodes by Org; samples are read-only, buildVersionSnapshot(), cloneFlowVersion(), CloneVersionResult, copyOfName(), FlowHistoryEntry, FlowVersionRow, getFlowVersion() (+39 more)
+Cohesion: 0.12
+Nodes (36): Task 5: Scope Flows and Nodes by Org; samples are read-only, buildVersionSnapshot(), cloneFlowVersion(), copyOfName(), getFlowVersion(), insertGraph(), listFlowHistory(), recordFlowVersion() (+28 more)
 
 ### Community 54 - "testing/package.json"
 Cohesion: 0.13
 Nodes (18): dependencies, @clauderon/core@workspace:*, @clauderon/db@workspace:*, @clauderon/protocol@workspace:*, drizzle-orm@^0.45.4, exports, @clauderon/core, @clauderon/db (+10 more)
 
-### Community 55 - "ref_node_path"
+### Community 55 - "bundle.mjs"
 Cohesion: 0.11
 Nodes (26): config, rootEnv, buildFeatures(), MAP_PATH, OUTPUT_PATH, read(), renderFeatures(), out (+18 more)
 
@@ -442,49 +465,49 @@ Nodes (26): config, rootEnv, buildFeatures(), MAP_PATH, OUTPUT_PATH, read(), ren
 Cohesion: 0.29
 Nodes (16): compose(), die(), down(), env_get(), env_set(), init_env(), preflight(), say() (+8 more)
 
-### Community 57 - "Architecture overview"
+### Community 57 - "db/src/schema.ts"
 Cohesion: 0.15
 Nodes (13): A Run, Agent updates, Architecture overview, Attachments, Components, Folder structure, Important data flows, Integrations (+5 more)
 
 ### Community 58 - "compilerOptions"
-Cohesion: 0.04
-Nodes (40): extends, include, extends, include, compilerOptions, allowJs, incremental, jsx (+32 more)
+Cohesion: 0.11
+Nodes (17): compilerOptions, allowImportingTsExtensions, esModuleInterop, exactOptionalPropertyTypes, isolatedModules, lib, module, moduleResolution (+9 more)
 
-### Community 59 - "Database schema and migration guide"
-Cohesion: 0.15
-Nodes (13): Access, Backup and rollback, Database schema and migration guide, Entity relationships, Flows, Machines, Migration workflow, Projects and Tickets (+5 more)
+### Community 59 - "server.test.ts"
+Cohesion: 0.29
+Nodes (7): Backup and rollback, Database schema and migration guide, Entity relationships, Migration workflow, Retention, Seeding, Where migrations run
 
 ### Community 60 - "steps"
 Cohesion: 0.10
 Nodes (19): runs-on, steps, strategy, jobs, agent, os, name, on (+11 more)
 
-### Community 61 - "flows-list.tsx"
-Cohesion: 0.24
+### Community 61 - "flows/page.tsx"
+Cohesion: 0.26
 Nodes (16): FlowRowActions(), EMPTY, FlowCard(), FlowsList(), SCOPES, Steps(), deleteRunsNote(), filterFlows() (+8 more)
 
 ### Community 62 - "gateway/src/main.ts"
 Cohesion: 0.09
-Nodes (20): databaseUrl, { db }, gateway, port, sessionSecret, ADR-0010, ADR-0004, pg@^8.23.1 (+12 more)
+Nodes (25): databaseUrl, { db }, gateway, port, sessionSecret, ADR-0010, ADR-0004, listenMemberRevoked() (+17 more)
 
-### Community 63 - "server/machines.ts"
+### Community 63 - "clone"
 Cohesion: 0.09
-Nodes (31): FlowBuildAvailability, flowBuildAvailability(), approveMyPairing(), ApproveResult, lookUpPairing(), LookUpResult, MACHINE_NAME_MAX, MachineSettingsInput (+23 more)
+Nodes (40): catchall(), _check(), clone(), cloneDef(), deepPartial(), deferProp(), describe(), extend() (+32 more)
 
 ### Community 64 - "Deploying Clauderon"
-Cohesion: 0.14
-Nodes (14): 1. Prepare the machine (once), 2. Outside accounts (once), 3. Configure, 4. Start the stack, 5. Publish with a Cloudflare Tunnel, 6. Members pair their Machines, 7. Backups, Deploying Clauderon (+6 more)
+Cohesion: 0.11
+Nodes (18): 1. Prepare the machine (once), 2. Outside accounts (once), 3. Configure, 4. Start the stack, 5. Publish with a Cloudflare Tunnel, 6. Members pair their Machines, 7. Backups, Deploying Clauderon (+10 more)
 
-### Community 65 - "gateway/test/m3.test.ts"
-Cohesion: 0.20
-Nodes (15): acme(), continuedRun(), failThenRetry(), nodeStates(), openRequest(), Script, scriptPlanAndDeliver(), Sent (+7 more)
+### Community 65 - "convertBaseSchema"
+Cohesion: 0.08
+Nodes (34): applyMinItems(), assignProp(), assignProps(), canonicalKey(), checkArrayGuards(), checkObjectGuards(), compactTypeUnion(), containsRef() (+26 more)
 
 ### Community 66 - "server/runs.ts"
-Cohesion: 0.05
-Nodes (62): Sort, CancelOutcome, InspectedAttempt, isUuid(), NeedsYouItem, NOTIFY_OF_DECISION, parseRunFilters(), PULL_REQUEST_SORTS (+54 more)
+Cohesion: 0.06
+Nodes (58): answerWith(), acme(), continuedRun(), failThenRetry(), nodeStates(), openRequest(), Script, scriptPlanAndDeliver() (+50 more)
 
-### Community 67 - "flow.ts"
-Cohesion: 0.09
-Nodes (39): 10. Acceptance tests, 3. Canvas editor (FLW-3 … FLW-6), ancestorsOf(), byCanvas(), canConnect(), compare(), ConnectResult, continuesSessions() (+31 more)
+### Community 67 - "run.ts"
+Cohesion: 0.08
+Nodes (42): 10. Acceptance tests, 4.2 Run engine (RUN-2, RUN-3, RUN-16), 3. Canvas editor (FLW-3 … FLW-6), ancestorsOf(), byCanvas(), canConnect(), compare(), ConnectResult (+34 more)
 
 ### Community 68 - "environment"
 Cohesion: 0.18
@@ -495,8 +518,8 @@ Cohesion: 0.15
 Nodes (12): POSTGRES_DB, POSTGRES_PASSWORD, POSTGRES_USER, name, environment, image, ports, volumes (+4 more)
 
 ### Community 70 - "server/flows.ts"
-Cohesion: 0.11
-Nodes (25): dynamic, Definition, DeleteFlowOutcome, EditorData, editorData(), executionOrder(), FlowHistoryView, FlowVersionView (+17 more)
+Cohesion: 0.05
+Nodes (67): FlowsTabs(), saveFlowAction(), dynamic, FlowHistoryPage(), dynamic, FIELD, FlowVersionPage(), KIND (+59 more)
 
 ### Community 71 - "protocol/package.json"
 Cohesion: 0.17
@@ -506,43 +529,43 @@ Nodes (12): dependencies, zod@^4.6.7, exports, zod, name, private, scripts, lint
 Cohesion: 0.15
 Nodes (12): dependsOn, outputs, cache, persistent, $schema, tasks, build, dev (+4 more)
 
-### Community 73 - "doctor.ts"
-Cohesion: 0.09
-Nodes (22): CLOCK_SKEW_MS, DoctorInput, firstLine(), fixFor(), Platform, runDoctor(), ADR-0007, memberShell() (+14 more)
+### Community 73 - "ref_node_path"
+Cohesion: 0.13
+Nodes (13): localSystem(), signalGroup(), ADR-0006, memberShell(), mergePaths(), parsePathOutput(), printPathCommand(), refreshToolPath() (+5 more)
 
-### Community 74 - "build-report.mjs"
+### Community 74 - "agent.json/route.ts"
 Cohesion: 0.09
 Nodes (33): allCases, args, assets, base, css, dataUri(), dims(), errors (+25 more)
 
-### Community 75 - "settings/actions.ts"
-Cohesion: 0.17
-Nodes (15): deleteAction(), leaveAction(), renameAction(), SettingsState, ADR-0013, DeleteOrg(), LeaveOrg(), RenameForm() (+7 more)
+### Community 75 - "settings/forms.tsx"
+Cohesion: 0.33
+Nodes (8): DeleteOrg(), LeaveOrg(), RenameForm(), dynamic, SettingsPage(), ADR-0013, viewSettings(), orgSummary()
 
 ### Community 76 - "compose.yml"
 Cohesion: 0.14
 Nodes (13): content, configs, cloudflared, name, name, services, volumes, pgdata (+5 more)
 
-### Community 77 - "org-link.tsx"
+### Community 77 - "doctor.ts"
 Cohesion: 0.12
-Nodes (21): dynamic, Home(), ADR-0013, OrgProvider(), OrgSlug, ShellSlug, ADR-0013, useOrgSlug() (+13 more)
+Nodes (23): CLOCK_SKEW_MS, DoctorInput, firstLine(), fixFor(), Platform, runDoctor(), ADR-0007, GatewayCheck (+15 more)
 
 ### Community 78 - "core/package.json"
 Cohesion: 0.20
 Nodes (9): exports, name, private, scripts, lint, test, typecheck, type (+1 more)
 
-### Community 79 - "agent.ts"
-Cohesion: 0.08
-Nodes (16): AgentOptions, BACKOFF_CAP_MS, BACKOFF_START_MS, Connector, Handler, HEARTBEAT_MS, MachineFacts, MachineFactsReader (+8 more)
+### Community 79 - "app/layout.tsx"
+Cohesion: 0.12
+Nodes (11): AgentOptions, BACKOFF_CAP_MS, BACKOFF_START_MS, Handler, HEARTBEAT_MS, MachineFacts, MachineFactsReader, MachineUsage (+3 more)
 
 ### Community 80 - "start.ts"
-Cohesion: 0.09
-Nodes (47): FlowStartChoice, flowStartDialog(), keysFor(), PullRequestRef, pullRequestStartDialog(), resolveInput(), startableFlows(), startDialog() (+39 more)
+Cohesion: 0.10
+Nodes (38): FlowStartChoice, keysFor(), PullRequestRef, pullRequestStartDialog(), resolveInput(), startableFlows(), startDialog(), startFromForm() (+30 more)
 
 ### Community 81 - "postgres"
 Cohesion: 0.25
 Nodes (8): POSTGRES_DB, POSTGRES_PASSWORD, POSTGRES_USER, environment, image, restart, volumes, postgres
 
-### Community 82 - "agent-signed-check.yml"
+### Community 82 - "members/page.tsx"
 Cohesion: 0.12
 Nodes (15): jobs, signed, name, on, pull_request, permissions, contents, branches (+7 more)
 
@@ -550,7 +573,7 @@ Nodes (15): jobs, signed, name, on, pull_request, permissions, contents, branche
 Cohesion: 0.12
 Nodes (17): 1. Scope, 2.1 Diff (TRK-3), 2.2 Usage (TRK-4), 2.3 Artifact (TRK-5), 2.4 Batch page (TRK-6), 2.5 Ticket detail (TIC-4), 2. Tracking, 3. Machines (replaces Pods) (+9 more)
 
-### Community 84 - "Deployment guide"
+### Community 84 - "claude.ts"
 Cohesion: 0.20
 Nodes (10): Database migrations, Deployment guide, Environment configuration, Free plan limits (current production), How the build works, Production prerequisites, Release and deploy steps, Rollback (+2 more)
 
@@ -578,59 +601,59 @@ Nodes (6): healthcheck, interval, retries, test, timeout, healthcheck
 Cohesion: 0.60
 Nodes (5): context, dockerfile, target, build, build
 
-### Community 91 - "Installation guide"
+### Community 91 - "flow.ts"
 Cohesion: 0.20
 Nodes (10): Build, check and test, Configure, Install, Installation guide, Next steps, Pair your computer as a Machine, Prerequisites, Run the app (+2 more)
 
-### Community 92 - "db/src/human.ts"
+### Community 92 - "runner.ts"
 Cohesion: 0.08
-Nodes (35): approved(), ApproveSubject, canLeaveGrill(), checkAnswers(), CONTINUE_PROMPT, FEEDBACK_HEADING, GRILL_CONFIRM_QUESTION, GRILL_CONFIRM_YES (+27 more)
+Nodes (33): approved(), ApproveSubject, canLeaveGrill(), checkAnswers(), CONTINUE_PROMPT, FEEDBACK_HEADING, GRILL_CONFIRM_ID, GRILL_CONFIRM_QUESTION (+25 more)
 
 ### Community 93 - "Clauderon"
-Cohesion: 0.13
-Nodes (15): Architecture, Clauderon, Contributing, Development commands, Documentation, Environment variables, How it works, Key features (+7 more)
+Cohesion: 0.08
+Nodes (26): handleRefineResult(), issue(), Clauderon, Execution, Flows, Language, People, Runs (+18 more)
 
-### Community 94 - "Troubleshooting guide"
+### Community 94 - "Contributing"
 Cohesion: 0.22
 Nodes (9): GitHub and Tickets, Local setup, Machines and the Agent, Production, Runs, Sign-in, Still stuck, Troubleshooting guide (+1 more)
 
 ### Community 95 - "server.test.ts"
-Cohesion: 0.07
-Nodes (38): handleAttachments(), json(), ADR-0011, handlePairing(), json(), PairingHttpOptions, readBody(), ADR-0006 (+30 more)
+Cohesion: 0.08
+Nodes (32): handleAttachments(), json(), ADR-0011, handlePairing(), json(), PairingHttpOptions, readBody(), ADR-0006 (+24 more)
 
-### Community 96 - "gateway-ticket/route.ts"
-Cohesion: 0.36
-Nodes (6): dynamic, GET(), AccessDeps, SESSION_COOKIES, gatewayTicket(), TicketResult
+### Community 96 - "src/runs.ts"
+Cohesion: 0.08
+Nodes (24): log(), retryLogLines(), tailLines(), activeRun(), appendLogChunk(), Attempt, AttemptEnd, AttemptWithOutputs (+16 more)
 
 ### Community 97 - "org.ts"
-Cohesion: 0.18
-Nodes (13): ADMIN_ACTIONS, isValidOrgSlug(), MEMBER_ACTIONS, NOBODY, ORG_ACTIONS, ORG_ROLES, ORG_SLUG_MAX, OrgAction (+5 more)
+Cohesion: 0.17
+Nodes (14): ADMIN_ACTIONS, can(), isValidOrgSlug(), MEMBER_ACTIONS, NOBODY, ORG_ACTIONS, ORG_ROLES, ORG_SLUG_MAX (+6 more)
 
-### Community 102 - "claude.ts"
-Cohesion: 0.10
-Nodes (25): byteSize(), CLAUDE_ARGS, CLAUDE_ENV, claudeCommand(), ClaudeEvent, ClaudeOptions, claudeResult(), Content (+17 more)
+### Community 102 - "flow"
+Cohesion: 0.09
+Nodes (26): byteSize(), CLAUDE_ARGS, CLAUDE_ENV, claudeCommand(), ClaudeEvent, ClaudeOptions, Content, firstLine() (+18 more)
 
-### Community 103 - "ListSkeleton"
+### Community 103 - "4. Starting Runs"
 Cohesion: 0.60
 Nodes (3): Loading(), Loading(), ListSkeleton()
 
-### Community 104 - "src/library.ts"
-Cohesion: 0.08
-Nodes (29): NODE_KINDS, NodeInput, NodeKind, DEFAULT_GRILL_EXIT, GRILL_EXITS, GrillExit, checkNodeDefinition(), CLAUDE_MODELS (+21 more)
-
-### Community 105 - "workspace.ts"
+### Community 104 - "flow.ts"
 Cohesion: 0.11
-Nodes (23): detached(), checkClaude(), CLAUDE_STATUS_SCRIPT, ClaudeLogin, LoginHooks, Logins, parseClaudeStatus(), registerLoginHandlers() (+15 more)
+Nodes (20): NODE_KINDS, NodeInput, NodeKind, NodeOutput, OUTPUT_TYPES, DEFAULT_GRILL_EXIT, GRILL_EXITS, GrillExit (+12 more)
+
+### Community 105 - "ticket-status.test.ts"
+Cohesion: 0.15
+Nodes (11): System, DownloadAttachment, excludeAgentFiles(), GIT_IDENTITY, projectDir(), registerWorkspaceHandlers(), sha256(), ADR-0006 (+3 more)
 
 ### Community 106 - "categories"
 Cohesion: 0.40
 Nodes (4): labels, title, changelog, categories
 
-### Community 107 - "web/test/m3.test.ts"
-Cohesion: 0.11
-Nodes (40): attemptId(), log(), setup(), setup(), cleanGraph(), cloneMyFlow(), deleteMyFlow(), saveMyFlow() (+32 more)
+### Community 107 - "m1.test.ts"
+Cohesion: 0.09
+Nodes (53): setup(), startGateway(), attemptId(), setup(), connect(), acme(), setup(), AppDeps (+45 more)
 
-### Community 108 - "release-signing.mjs"
+### Community 108 - "org-link.tsx"
 Cohesion: 0.27
 Nodes (12): fingerprint(), keyBody(), ADR-0014, readBundle(), sha256(), signBundleDir(), signedText(), verifyManifest() (+4 more)
 
@@ -638,11 +661,11 @@ Nodes (12): fingerprint(), keyBody(), ADR-0014, readBundle(), sha256(), signBund
 Cohesion: 0.15
 Nodes (13): 10. Slices, 1. Scope, 2.1 Approve (FLW-2, RUN-4, RUN-6), 2.2 Grill (FLW-2, RUN-10), 2. Human Nodes, 3. Needs you (RUN-5, MEM-2), 4. Retry (RUN-7, RUN-9), 5. Cancel (RUN-8) (+5 more)
 
-### Community 111 - "3. Day by day"
+### Community 111 - "host-agent/tsconfig.json"
 Cohesion: 0.14
 Nodes (14): 1. At a glance, 2. Before Day 1, 3. Day by day, 4. How the team works with AI agents, 5. Risks and what to cut, 6. Definition of done, Clauderon v1 — seven-day roadmap, Day 1 — Foundations (M0) (+6 more)
 
-### Community 112 - "pull_request_template.md"
+### Community 112 - "CONTRIBUTING.md"
 Cohesion: 0.40
 Nodes (4): Change, Notes, Test plan, Why
 
@@ -654,39 +677,39 @@ Nodes (12): command, configs, depends_on, environment, image, restart, source, t
 Cohesion: 0.17
 Nodes (12): Architecture in brief, Clauderon at a glance, Decisions we need from leads, How it works, How we will know it works, In one sentence, Learn more, Roadmap (+4 more)
 
-### Community 115 - "handlers.test.ts"
-Cohesion: 0.15
-Nodes (6): TOKEN_GUIDANCE, NO_FORK, UNKNOWN_SESSION, FakeLink, agentWith(), CLONE
+### Community 115 - "members/page.tsx"
+Cohesion: 0.14
+Nodes (24): copyLinkAction(), inviteAction(), roleAction(), roleOf(), copy(), CopyInviteLink(), InviteDialog(), RemoveFromOrg() (+16 more)
 
 ### Community 116 - "server/projects.ts"
-Cohesion: 0.09
-Nodes (36): EnableRepositoryResult, lastAttempt, mapLimit(), pullFromGitHub(), refreshPullRequest(), syncAllProjects(), SyncResult, ADR-0013 (+28 more)
+Cohesion: 0.10
+Nodes (32): EnableRepositoryResult, lastAttempt, mapLimit(), pullFromGitHub(), refreshPullRequest(), SyncResult, ADR-0013, Task 4: Scope Projects, Tickets and the GitHub token by Org (+24 more)
 
 ### Community 117 - "Clauderon"
-Cohesion: 0.22
+Cohesion: 0.18
 Nodes (9): Agent skills, Architecture, Clauderon, Commands, Contributing, Domain docs, Issue tracker, Next.js (+1 more)
 
 ### Community 118 - "Link"
-Cohesion: 0.06
-Nodes (65): copy(), CopyInviteLink(), InviteDialog(), RemoveFromOrg(), RevokeInvite(), RoleSelect(), dynamic, Invite (+57 more)
+Cohesion: 0.05
+Nodes (80): DISK_ADVICE, loadPullRequestStartDialog(), startPullRequestsAction(), dynamic, PullRequestsPage(), Search, PullRequestListRow, PullRequestTable() (+72 more)
 
 ### Community 119 - "DESIGN.md"
 Cohesion: 0.18
 Nodes (10): Colors, Components, Do's and Don'ts, Elevation & Depth, Layout, Motion, Overview, Shapes (+2 more)
 
 ### Community 120 - "M0 — Foundations"
+Cohesion: 0.14
+Nodes (14): 11. Slices, 1. Scope, 2. Configuration, 5.1 Flow validator (FLW-4, FLW-5, A3), 5.2 Run state machine (RUN-2 … RUN-9, RUN-16), 5.3 Slot scheduler (POD-3), 5.4 Ticket Status (TIC-6), 5.5 Masking (NFR-1) (+6 more)
+
+### Community 121 - "config"
+Cohesion: 0.11
+Nodes (22): aborted(), config(), en_default(), _ensureDefaultLocale(), _ensureDefaultMemoizer(), finalizeIssue(), getErrorMap(), handleArrayResult() (+14 more)
+
+### Community 122 - "runNode"
 Cohesion: 0.12
-Nodes (16): 11. Slices, 1. Scope, 2. Configuration, 3. Database schema, 5.1 Flow validator (FLW-4, FLW-5, A3), 5.2 Run state machine (RUN-2 … RUN-9, RUN-16), 5.3 Slot scheduler (POD-3), 5.4 Ticket Status (TIC-6) (+8 more)
+Nodes (19): byteSize(), claudeCommand(), claudeResult(), draftClaudeCommand(), escapeRegExp(), extractResultBlock(), mask(), parseClaudeLine() (+11 more)
 
-### Community 121 - "TurnRecorder"
-Cohesion: 0.24
-Nodes (6): TurnRecorder, assistant(), line(), record(), usage(), Turn
-
-### Community 122 - "scripts"
-Cohesion: 0.29
-Nodes (7): scripts, build, dev, lint, start, test, typecheck
-
-### Community 123 - "Environment variables"
+### Community 123 - "core/tsconfig.json"
 Cohesion: 0.33
 Nodes (6): Adding a variable, Agent (on a Member's Machine), Environment variables, Render (production), Self-hosted stack (`deploy/.env.production`), Web app and Gateway
 
@@ -694,33 +717,33 @@ Nodes (6): Adding a variable, Agent (on a Member's Machine), Environment variabl
 Cohesion: 0.25
 Nodes (7): Conventions, How v1 work is organised, Issue tracker: GitHub, Pull requests as a triage surface, Wayfinding operations, When a skill says "fetch the relevant ticket", When a skill says "publish to the issue tracker"
 
-### Community 125 - "Language"
+### Community 125 - "FlowDrafts"
 Cohesion: 0.29
-Nodes (7): Clauderon, Execution, Flows, Language, People, Runs, Work
+Nodes (4): FlowDrafts, sendEvent(), flowDraftPrompt(), Member
 
-### Community 126 - "bundle.mjs"
-Cohesion: 0.17
-Nodes (10): buildId, bundle, dist, manifest, ADR-0007, ADR-0014, release, root (+2 more)
+### Community 126 - "run-engine.ts"
+Cohesion: 0.13
+Nodes (15): NoticeOptions, MachineBack, RunContext, RunEngineOptions, Sender, ADR-0006, ADR-0011, ADR-0015 (+7 more)
 
-### Community 127 - "runNode"
-Cohesion: 0.33
-Nodes (4): ClaudeErrorWatch, runDraft(), Lines, runNode()
+### Community 127 - ".advance"
+Cohesion: 0.26
+Nodes (5): RetryContext, SnapshotNode, finishAttempt(), getRunContext(), setAttemptSessionSource()
 
 ### Community 128 - "Log a bug"
 Cohesion: 0.33
 Nodes (5): Body, File it, Log a bug, Rules, Title
 
-### Community 129 - "Each Member runs on their own Machine, paired to a public app"
-Cohesion: 0.27
-Nodes (6): Consequences, Considered Options, Each Member runs on their own Machine, paired to a public app, Consequences, Considered Options, The Agent ships as one bundle with its own Node, and checks its Machine
+### Community 129 - "doctor.ts"
+Cohesion: 0.67
+Nodes (3): Consequences, Considered Options, The Agent ships as one bundle with its own Node, and checks its Machine
 
 ### Community 130 - "Domain Docs"
 Cohesion: 0.33
 Nodes (5): Before exploring, read these, Domain Docs, File structure, Flag ADR conflicts, Use the glossary's vocabulary
 
-### Community 131 - "log-retention.ts"
-Cohesion: 0.24
-Nodes (5): LOG_RETENTION_DAYS, LogRetention, LogRetentionOptions, clearTurnTargetsBefore(), deleteLogChunksBefore()
+### Community 131 - "tour-component.test.tsx"
+Cohesion: 0.14
+Nodes (8): LOG_RETENTION_DAYS, LogRetention, LogRetentionOptions, systemClock, TimerHandle, clearTurnTargetsBefore(), deleteLogChunksBefore(), Timer
 
 ### Community 133 - "Pods push and open pull requests with their own git/gh login"
 Cohesion: 0.67
@@ -734,145 +757,225 @@ Nodes (3): Consequences, Considered Options, Flows are typed DAGs without cycles
 Cohesion: 0.67
 Nodes (3): Consequences, Considered Options, Pods are per-Member Docker containers on one Pod Host, driven by a Host Agent
 
-### Community 136 - "draft-view.ts"
+### Community 136 - "The web app runs on Vercel, with an always-on Gateway for long-lived connections"
 Cohesion: 0.27
 Nodes (8): DraftEdge, DraftPlacement, DraftView, layOutDraft(), nodeHeight(), ADR-0008, file, FlowFile
 
-### Community 137 - "Payload"
-Cohesion: 0.08
-Nodes (20): createGateway(), Gateway, GatewayOptions, HEARTBEAT_TIMEOUT_MS, MachineWatch, MachineWatchOptions, MachineService, MachineServiceOptions (+12 more)
+### Community 137 - "MachineWatch"
+Cohesion: 0.20
+Nodes (5): MachineWatch, interruptRun(), runningAttemptIds(), runningRuns(), runsToCleanUp()
 
-### Community 140 - "databases"
-Cohesion: 0.25
-Nodes (8): databases, databaseName, ipAllowList, name, plan, postgresMajorVersion, region, user
+### Community 140 - "generateStringFormatCheck"
+Cohesion: 0.14
+Nodes (17): canParseURL(), generateStringCheck(), generateStringFormatCheck(), isIso7064Mod97(), isLuhnAlgo(), isValidBase64(), isValidBase64URL(), isValidCIDRv6() (+9 more)
 
 ### Community 141 - "org-admin.ts"
-Cohesion: 0.10
-Nodes (26): acceptInvite(), activeRunsOf(), Actor, AnswerResult, changeRole(), CreateOrgResult, declineInvite(), DeleteOrgResult (+18 more)
+Cohesion: 0.09
+Nodes (31): acceptInvite(), activeRunsOf(), AnswerResult, changeRole(), CreateOrgResult, declineInvite(), DeleteOrgResult, ENDED (+23 more)
 
-### Community 142 - "human-form.tsx"
-Cohesion: 0.21
-Nodes (12): respondAction(), RespondFormState, Choices(), HumanForm(), OpenRequest, Question, answersFromForm(), OTHER_CHOICE (+4 more)
+### Community 142 - "mask"
+Cohesion: 0.29
+Nodes (10): respondAction(), RespondFormState, Choices(), HumanForm(), OpenRequest, Question, answersFromForm(), OTHER_CHOICE (+2 more)
 
-### Community 143 - "react"
-Cohesion: 0.12
-Nodes (30): exportFlowAction(), FlowFormState, loadFlowStartAction(), loadFlowStartChoicesAction(), startFromInputAction(), Choice, INPUT_LABEL, Loaded (+22 more)
+### Community 143 - "ticket-status-after-merge.md"
+Cohesion: 0.07
+Nodes (50): exportFlowAction(), FlowFormState, importFlowAction(), loadFlowStartAction(), loadFlowStartChoicesAction(), startFromInputAction(), BuildAvailability, BuildFlow() (+42 more)
 
-### Community 145 - "host-agent/src/nodes.ts"
-Cohesion: 0.10
-Nodes (22): draftClaudeCommand(), draftDir(), DraftRunnerOptions, Running, ADR-0008, AgentLink, errorText(), Log (+14 more)
+### Community 145 - "machine-parts.tsx"
+Cohesion: 0.09
+Nodes (27): ClaudeErrorWatch, draftClaudeCommand(), draftDir(), DraftRunnerOptions, registerDraftHandlers(), runDraft(), Running, ADR-0008 (+19 more)
 
 ### Community 146 - "Steps"
-Cohesion: 0.17
-Nodes (10): Example, report.json format, 1. Get the build script, 2. Collect the results, 3. Write report.json, 4. Build, 5. Check it in a browser, 6. Publish (+2 more)
+Cohesion: 0.22
+Nodes (7): 1. Get the build script, 2. Collect the results, 4. Build, 5. Check it in a browser, 6. Publish, QA release report, Steps
 
-### Community 147 - "core/src/index.ts"
-Cohesion: 0.12
-Nodes (25): SnapshotView, snapshotView(), Considered Options, Flow history is a full snapshot per change, kept forever, describeChange(), describeChanges(), diffFlow(), FLOW_VERSION_KINDS (+17 more)
+### Community 147 - "mask"
+Cohesion: 0.13
+Nodes (23): Considered Options, Flow history is a full snapshot per change, kept forever, describeChange(), describeChanges(), diffFlow(), FLOW_VERSION_KINDS, FlowVersionKind, libraryChanges() (+15 more)
 
-### Community 148 - "flow-drafts.ts"
-Cohesion: 0.10
-Nodes (26): Draft, FlowDrafts, FlowDraftsOptions, Job, Purpose, sendEvent(), ADR-0008, ADR-0013 (+18 more)
+### Community 148 - "LinkSocket"
+Cohesion: 0.11
+Nodes (22): Draft, FlowDraftsOptions, Job, Purpose, ADR-0008, ADR-0013, describeLibrary(), DraftLibraryNode (+14 more)
 
 ### Community 149 - "messages.ts"
-Cohesion: 0.14
-Nodes (15): doctorReport, envelopeShape, ParseResult, CONTROL_TYPES, ControlType, isMessageType(), messageSchemas, MessageType (+7 more)
+Cohesion: 0.10
+Nodes (19): doctorCheck, doctorReport, doctorStatus, DoctorStatus, ADR-0007, ADR-0014, envelopeShape, ParseResult (+11 more)
 
-### Community 150 - "audit/page.tsx"
-Cohesion: 0.13
-Nodes (17): ACTIONS, AFTER, area(), AuditPage(), clock, dayKey, dayLabel, detailPairs() (+9 more)
+### Community 150 - "flow"
+Cohesion: 0.16
+Nodes (17): description(), stream(), body(), flow(), Commits, `/browser?ticket=<ticket>` (browser ⇄ Gateway), Access, Flows (+9 more)
 
-### Community 151 - "vitest"
-Cohesion: 0.08
-Nodes (34): handle, connect(), Db, DbHandle, GitHubAccess, ADR-0010, ADR-0013, schema (+26 more)
+### Community 151 - "db/test/flow-history.test.ts"
+Cohesion: 0.16
+Nodes (16): hashToken(), FlowGraphInput, invitationByToken(), inviteToOrg(), newToken(), renewInviteLink(), continuedFlow(), flowWith() (+8 more)
 
 ### Community 152 - "server/orgs.ts"
-Cohesion: 0.08
-Nodes (38): copyLinkAction(), inviteAction(), InviteState, removeAction(), revokeAction(), roleAction(), roleOf(), ADR-0013 (+30 more)
+Cohesion: 0.10
+Nodes (30): InviteState, removeAction(), ADR-0013, ConfirmState, ActionResult, actorOf(), blocked(), copyInviteLink() (+22 more)
 
-### Community 153 - "report.js"
+### Community 153 - "webUrl"
 Cohesion: 0.38
 Nodes (3): openLb(), show(), step()
 
-### Community 154 - "run-engine.ts"
-Cohesion: 0.07
-Nodes (52): MachineBack, RunContext, RunEngineOptions, Sender, ADR-0006, ADR-0011, ADR-0015, An Agent Node can continue an earlier Node's Claude session (+44 more)
+### Community 154 - "run-attachment.ts"
+Cohesion: 0.08
+Nodes (39): claudeResult(), context(), An Agent Node can continue an earlier Node's Claude session, Considered Options, Rollout, A real Run (2026-12-01), buildGrillAnswerPrompt(), CONTEXT_WRITING (+31 more)
 
-### Community 155 - "run-engine.test.ts"
-Cohesion: 0.13
-Nodes (18): open(), answerWith(), setup(), flusher(), newGateway(), restartGateway(), SESSION_SECRET, startGateway() (+10 more)
+### Community 155 - "run-attachment.ts"
+Cohesion: 0.24
+Nodes (14): textInput(), agentAtLeast(), agentSupportsAttachments(), ATTACHMENT_LIMITS, attachmentName(), attachmentNames(), ATTACHMENTS_DIR, ATTACHMENTS_MIN_AGENT (+6 more)
 
-### Community 156 - "Spike: forking a Claude session for the next Node (ADR 0015)"
-Cohesion: 0.29
-Nodes (6): Findings, Fork or plain resume, Goal, Spike: forking a Claude session for the next Node (ADR 0015), Steps, Still to check
+### Community 156 - "result"
+Cohesion: 0.12
+Nodes (18): constructor(), init(), Internals(), initializeContext(), newError(), result(), 3. Write report.json, 6. Agent result contract (RUN-10) (+10 more)
 
-### Community 157 - "ticket-status.test.ts"
-Cohesion: 0.50
-Nodes (4): RunForStatus, at(), open, real()
+### Community 157 - "isRecursive"
+Cohesion: 0.16
+Nodes (15): attach(), bucketFor(), cloneIssues(), compile(), compileFn(), compileValidator(), guard(), installCompiledUserMethods() (+7 more)
 
-### Community 158 - "run-live.tsx"
-Cohesion: 0.10
-Nodes (34): FlowsTabs(), dynamic, FlowHistoryPage(), ImportFlow(), NewFlow(), dynamic, FlowsPage(), CancelRun() (+26 more)
+### Community 158 - "connect"
+Cohesion: 0.20
+Nodes (15): beat(), connect(), controlMessage(), enqueue(), handle(), isMessageType(), liveAttempts(), parseEnvelope() (+7 more)
 
-### Community 159 - "needs-you/page.tsx"
-Cohesion: 0.14
-Nodes (24): dynamic, KIND, NeedsYouPage(), urgency(), Input, RetryFromHere(), CODE_LIKE, ExpandedText() (+16 more)
+### Community 159 - "run-live.tsx"
+Cohesion: 0.06
+Nodes (58): ACTIONS, AFTER, area(), AuditPage(), clock, dayKey, dayLabel, detailPairs() (+50 more)
 
-### Community 160 - "The whole app is self-hosted on the Pod Host and reached over Tailscale"
-Cohesion: 0.67
-Nodes (3): Consequences, Considered Options, The whole app is self-hosted on the Pod Host and reached over Tailscale
+### Community 160 - "node-file.ts"
+Cohesion: 0.16
+Nodes (11): NodeDefinition, fail(), isObject(), NODE_FILE_FORMAT, NODE_FILE_MAX_BYTES, NODE_FILE_VERSION, NodeFile, ParsedNodes (+3 more)
 
-### Community 162 - "Shared conventions"
+### Community 162 - "report.js"
 Cohesion: 0.25
 Nodes (8): Clauderon v1 — milestone specs, Definition of done for every slice, Naming, Repository layout, Requirement coverage, Shared conventions, Slices, The test seam (spec Q1)
 
 ### Community 163 - "OrgRole"
-Cohesion: 0.16
-Nodes (14): Decisions (the spec), Global Constraints, Organizations, plan A: tenancy foundation — Implementation Plan, Phase 1 at a glance (four plans, one branch and PR series each), Review Focus, Task 1: Role rules and slugs in core, Task 2: Schema and migrations, Task 3: Memberships and sign-in (+6 more)
+Cohesion: 0.18
+Nodes (13): Decisions (the spec), Global Constraints, Organizations, plan A: tenancy foundation — Implementation Plan, Phase 1 at a glance (four plans, one branch and PR series each), Review Focus, Task 1: Role rules and slugs in core, Task 2: Schema and migrations, Task 3: Memberships and sign-in (+5 more)
 
 ### Community 164 - "Contributing"
-Cohesion: 0.20
-Nodes (10): Branches, Commits, Configuration and secrets, Contributing, Pull requests, Release notes, Releases, Repo graph for Claude (+2 more)
+Cohesion: 0.22
+Nodes (9): Branches, Configuration and secrets, Contributing, Pull requests, Release notes, Releases, Repo graph for Claude, Versions (+1 more)
 
 ### Community 165 - "The web app runs on Vercel, with an always-on Gateway for long-lived connections"
 Cohesion: 0.67
 Nodes (3): Consequences, Considered Options, The web app runs on Vercel, with an always-on Gateway for long-lived connections
 
-### Community 169 - "Spike M0-02: Claude Code headless in the Pod image"
-Cohesion: 0.40
-Nodes (4): Findings, Goal, Spike M0-02: Claude Code headless in the Pod image, Steps
+### Community 167 - "value"
+Cohesion: 0.17
+Nodes (12): _gte(), _lte(), max(), _maxLength(), min(), _minLength(), nonempty(), _nonnegative() (+4 more)
 
-### Community 170 - "flowChangedSinceRun"
-Cohesion: 0.50
-Nodes (3): flowChangedSinceRun(), FlowChangeInput, changed()
+### Community 168 - "MemorySocket"
+Cohesion: 0.21
+Nodes (3): Connector, FakeGateway, MemorySocket
+
+### Community 169 - "compilerOptions"
+Cohesion: 0.18
+Nodes (10): compilerOptions, allowJs, incremental, jsx, lib, plugins, exclude, extends (+2 more)
+
+### Community 170 - "target"
+Cohesion: 0.25
+Nodes (9): event(), hide(), own(), _pipe(), scrubTarget(), "~standard"(), standardProps(), target() (+1 more)
 
 ### Community 171 - "agent-smoke.ts"
 Cohesion: 0.07
 Nodes (24): agent, doctor, env, fields, home, installedBefore, nodeVersion, problems (+16 more)
 
+### Community 172 - "db/src/nodes.ts"
+Cohesion: 0.32
+Nodes (7): FlowLock, ChangeNodeResult, deleteNode(), LibraryRow, lockedUse(), ADR-0013, updateNode()
+
 ### Community 173 - "Organizations are the tenant boundary"
 Cohesion: 0.50
 Nodes (3): Considered Options, Organizations are the tenant boundary, Rollout
 
+### Community 174 - "_isoDateTime"
+Cohesion: 0.29
+Nodes (7): datetime(), datetime2(), _isoDateTime(), _isoTime(), time(), time2(), timeSource()
+
+### Community 175 - "_overwrite"
+Cohesion: 0.29
+Nodes (7): _normalize(), _overwrite(), slugify(), _toLowerCase(), _toUpperCase(), _trim(), form()
+
+### Community 176 - "The Agent bundle is signed on CI with a key the web server never has"
+Cohesion: 0.29
+Nodes (6): Consequences, Considered Options, First setup (once), Releasing, Rotating the key, The Agent bundle is signed on CI with a key the web server never has
+
+### Community 178 - ""../../node_modules/.pnpm/ws@8.23.0/node_modules/ws/lib/websocket-server.js""
+Cohesion: 0.40
+Nodes (3): "../../node_modules/.pnpm/ws@8.23.0/node_modules/ws/lib/websocket-server.js"(), abortHandshake(), abortHandshakeOrEmitwsClientError()
+
+### Community 179 - "_stringFormat"
+Cohesion: 0.40
+Nodes (5): currencyCode2(), hash(), hex2(), hostname2(), _stringFormat()
+
+### Community 180 - "disk.ts"
+Cohesion: 0.50
+Nodes (3): CRITICAL_DISK_GB, DiskState, LOW_DISK_GB
+
+### Community 181 - "src/github-access.ts"
+Cohesion: 0.40
+Nodes (4): GitHubAccess, ADR-0010, ADR-0013, githubAccess
+
+### Community 182 - "gateway/tsconfig.json"
+Cohesion: 0.50
+Nodes (3): extends, include, ../../tsconfig.base.json
+
+### Community 183 - ""../../node_modules/.pnpm/ws@8.23.0/node_modules/ws/lib/extension.js""
+Cohesion: 0.67
+Nodes (3): "../../node_modules/.pnpm/ws@8.23.0/node_modules/ws/lib/extension.js"(), parse3(), push()
+
+### Community 186 - "host-agent/tsconfig.json"
+Cohesion: 0.50
+Nodes (3): extends, include, ../../tsconfig.base.json
+
+### Community 187 - "Run attachments reach the Machine through the Gateway, stored encrypted until delivered"
+Cohesion: 0.33
+Nodes (3): Considered Options, Run attachments reach the Machine through the Gateway, stored encrypted until delivered, Triage Labels
+
+### Community 188 - "core/tsconfig.json"
+Cohesion: 0.50
+Nodes (3): extends, include, ../../tsconfig.base.json
+
+### Community 189 - "db/tsconfig.json"
+Cohesion: 0.50
+Nodes (3): extends, include, ../../tsconfig.base.json
+
+### Community 190 - "features/tsconfig.json"
+Cohesion: 0.50
+Nodes (3): extends, include, ../../tsconfig.base.json
+
+### Community 191 - "protocol/tsconfig.json"
+Cohesion: 0.50
+Nodes (3): extends, include, ../../tsconfig.base.json
+
+### Community 192 - "testing/tsconfig.json"
+Cohesion: 0.50
+Nodes (3): extends, include, ../../tsconfig.base.json
+
+### Community 193 - ""../../node_modules/.pnpm/ws@8.23.0/node_modules/ws/lib/sender.js""
+Cohesion: 1.00
+Nodes (3): "../../node_modules/.pnpm/ws@8.23.0/node_modules/ws/lib/sender.js"(), callCallbacks(), onError()
+
 ## Knowledge Gaps
-- **167 isolated node(s):** `ADR-0011`, `ADR-0008`, `ADR-0008`, `ADR-0013`, `ADR-0013` (+162 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1527 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **11 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **180 isolated node(s):** `ADR-0011`, `ADR-0008`, `ADR-0008`, `ADR-0013`, `ADR-0013` (+175 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1712 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **19 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `vitest` connect `vitest` to `inspector.ts`, `protocol/src/index.ts`, `org-switcher.tsx`, `host-agent/src/main.ts`, `draft-view.ts`, `flow-canvas.tsx`, `(app)/layout.tsx`, `library-view.ts`, `human-form.tsx`, `machines/[id]/page.tsx`, `host-agent/src/nodes.ts`, `core/src/index.ts`, `agent-install.ts`, `service.ts`, `fakes.ts`, `package.json`, `notifications-live.tsx`, `ref_node_crypto`, `server/github.ts`, `run-engine.test.ts`, `flow-drafts.ts`, `run-flow-diagram.tsx`, `run-live.tsx`, `needs-you/page.tsx`, `m1.test.ts`, `flow-file.ts`, `run-engine.ts`, `tour-provider.tsx`, `M2 — Flows and scheduling`, `ticket-status.test.ts`, `live-hub.ts`, `flowChangedSinceRun`, `release-signing.test.ts`, `flow-editor.tsx`, `build-flow.tsx`, `src/flows.ts`, `ref_node_path`, `flows-list.tsx`, `server/machines.ts`, `gateway/test/m3.test.ts`, `flow.ts`, `doctor.ts`, `org-link.tsx`, `agent.ts`, `start.ts`, `db/src/human.ts`, `server.test.ts`, `org.ts`, `src/library.ts`, `web/test/m3.test.ts`, `handlers.test.ts`, `server/projects.ts`, `Link`, `TurnRecorder`?**
-  _High betweenness centrality (0.091) - this node is a cross-community bridge._
+- **Why does `vitest` connect `m1.test.ts` to `inspector.ts`, `core/src/index.ts`, `Agent main and CLI`, `The web app runs on Vercel, with an always-on Gateway for long-lived connections`, `Flow canvas geometry`, `(app)/layout.tsx`, `Node library UI`, `mask`, `ticket-status-after-merge.md`, `machines/page.tsx`, `machine-parts.tsx`, `mask`, `agent-install.ts`, `Agent service install`, `react`, `Root tooling`, `flow-drafts.ts`, `pair.ts`, `FakeGitHub`, `LinkSocket`, `core/src/index.ts`, `build-flow.tsx`, `run-attachment.ts`, `run-live.tsx`, `markdown-text.tsx`, `node-file.ts`, `run-attachment.ts`, `tour-provider.tsx`, `Db`, `history/page.tsx`, `flow-editor-model.test.ts`, `core/src/index.ts`, `disk.ts`, `src/flows.ts`, `bundle.mjs`, `flows/page.tsx`, `gateway/src/main.ts`, `server/runs.ts`, `run.ts`, `ref_node_path`, `start.ts`, `runner.ts`, `server.test.ts`, `org.ts`, `flow`, `flow.ts`, `Link`, `db/test/flow-history.test.ts`?**
+  _High betweenness centrality (0.076) - this node is a cross-community bridge._
 - **Are the 12 inferred relationships involving `deps()` (e.g. with `web/test/access.test.ts` and `web/test/flow-history.test.ts`) actually correct?**
   _`deps()` has 12 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `ADR-0011`, `ADR-0008`, `ADR-0008` to the rest of the system?**
-  _167 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _180 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `inspector.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.09243697478991597 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `react` to `[versionId]/page.tsx`, `org-switcher.tsx`, `dependencies`, `flow-canvas.tsx`, `(app)/layout.tsx`, `library-view.ts`, `machines/[id]/page.tsx`, `human-form.tsx`, `tickets/page.tsx`, `audit/page.tsx`, `notifications-live.tsx`, `run-flow-diagram.tsx`, `run-live.tsx`, `needs-you/page.tsx`, `tour-provider.tsx`, `deps`, `flow-node.tsx`, `flow-editor.tsx`, `web/package.json`, `build-flow.tsx`, `flows-list.tsx`, `org-link.tsx`, `Link`?**
-  _High betweenness centrality (0.035) - this node is a cross-community bridge._
-- **Should `protocol/src/index.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.08985507246376812 - nodes in this community are weakly interconnected._
-- **Why does `Member` connect `flow-drafts.ts` to `protocol/src/index.ts`, `Shared conventions`, `deps`, `Contributing`, `LinkSocket`, `server/access.ts`, `run-engine.test.ts`?**
-  _High betweenness centrality (0.026) - this node is a cross-community bridge._
+  _Cohesion score 0.09879032258064516 - nodes in this community are weakly interconnected._
+- **Why does `react` connect `ticket-status-after-merge.md` to `tour-provider.tsx`, `deps`, `deps`, `Web dependencies`, `Flow canvas geometry`, `(app)/layout.tsx`, `Node library UI`, `flow-editor.tsx`, `flow-editor-model.test.ts`, `machines/page.tsx`, `mask`, `build-flow.tsx`, `members/page.tsx`, `Link`, `flows/page.tsx`, `run-live.tsx`?**
+  _High betweenness centrality (0.039) - this node is a cross-community bridge._
+- **Should `core/src/index.ts` be split into smaller, more focused modules?**
+  _Cohesion score 0.08668076109936575 - nodes in this community are weakly interconnected._
+- **Why does `Member` connect `FlowDrafts` to `core/src/index.ts`, `report.js`, `deps`, `Contributing`, `Db`, `m1.test.ts`, `compilerOptions`, `LinkSocket`?**
+  _High betweenness centrality (0.032) - this node is a cross-community bridge._
