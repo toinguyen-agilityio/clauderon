@@ -78,7 +78,7 @@ export function TourProvider({
   }, []);
 
   // The tour only starts when the Member asks for it (Take the tour).
-  // The language is known from the first render on, so the sidebar entry is in it before the tour is opened.
+  // The tour opens in the language chosen last time, else the browser's.
   useEffect(() => {
     setLang(readTour(browserStorage()).lang ?? detectLang(navigator.language));
   }, []);
@@ -92,16 +92,20 @@ export function TourProvider({
       .catch(() => {});
   }, [loadFacts, begin]);
 
-  // Fresh facts at each step: a Run started in the tour changes the later steps.
+  // Fresh facts for the steps after Start: a Run started in the tour changes them. Earlier steps keep the facts loaded by
+  // Take the tour. Asked only once the step's page is shown, so the server action never holds up the navigation to it.
   const fetchedFor = useRef(-1);
   useEffect(() => {
     if (phase !== "running" || fetchedFor.current === index) return;
+    const step = steps[index];
+    const startAt = steps.findIndex((s) => s.id === "start");
+    if (!step || startAt < 0 || index <= startAt || path !== orgHref(step.route)) return;
     fetchedFor.current = index;
     // Keep the same object when nothing changed, so the step is not drawn a second time.
     loadFacts()
       .then((f) => setFacts((prev) => (prev && JSON.stringify(prev) === JSON.stringify(f) ? prev : f)))
       .catch(() => {});
-  }, [phase, index, loadFacts]);
+  }, [phase, index, steps, path, orgHref, loadFacts]);
   useEffect(() => {
     if (phase !== "running") fetchedFor.current = -1;
   }, [phase]);
@@ -181,7 +185,7 @@ export function TourProvider({
           toggle.textContent = t.ui.language;
           toggle.addEventListener("click", () => {
             const next = lang === "en" ? "vi" : "en";
-            // Remembered at once, so the choice survives a reload and shows on the sidebar entry too.
+            // Remembered at once, so the choice survives a reload.
             const was = readTour(browserStorage());
             writeTour(browserStorage(), { status: was.status === "new" ? "inProgress" : was.status, step: latest.current.index, lang: next });
             setLang(next);
