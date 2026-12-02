@@ -49,8 +49,36 @@ export type TurnsSubject = { turns: number };
 /** The prompt that resumes a session a person let go on after its turn limit (#218). */
 export const CONTINUE_PROMPT = "You reached the turn limit and a person let you go on. Continue where you left off, then finish with the result block as asked before.\n";
 
-/** What an Approve request holds in `questions`: the input Output it passes through. */
-export type ApproveSubject = { input: { name: string; type: string; value: unknown } | null };
+export type ApproveInput = { name: string; type: string; value: unknown };
+
+/**
+ * What an Approve request holds in `questions`: the inputs it passes through. `input` is the
+ * first one, which the pages show; `inputs` has them all, and is absent on requests stored by an
+ * older Gateway.
+ */
+export type ApproveSubject = { input: ApproveInput | null; inputs?: ApproveInput[] };
+
+/**
+ * The Outputs an approved request writes (FLW-2): each input passes through unchanged as the
+ * Output of its type, the one of the same name first. A lone input whose type no Output has
+ * goes to the first Output, as it always did.
+ */
+export function approvedOutputs(subject: ApproveSubject | null, outputs: readonly { name: string; type: string }[]): { name: string; type: string; value: unknown }[] {
+  const inputs = subject?.inputs ?? (subject?.input ? [subject.input] : []);
+  const used = new Set<string>();
+  const written: { name: string; type: string; value: unknown }[] = [];
+  for (const input of inputs) {
+    const free = outputs.filter((o) => !used.has(o.name));
+    const out =
+      free.find((o) => o.type === input.type && o.name === input.name) ??
+      free.find((o) => o.type === input.type) ??
+      (inputs.length === 1 ? free[0] : undefined);
+    if (!out) continue;
+    used.add(out.name);
+    written.push({ name: out.name, type: out.type, value: input.value });
+  }
+  return written;
+}
 
 /**
  * The questions of a Grill result (M0 §6), or null when the result holds none.

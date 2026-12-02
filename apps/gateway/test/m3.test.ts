@@ -161,7 +161,8 @@ describe("Human Nodes on the Gateway (spec M3 §2)", () => {
     // The plan reached Approve a plan.
     expect(await nodeStates(runId!)).toMatchObject({ "Grill a plan": "succeeded", "Approve a plan": "waiting_for_human" });
     const approvePlan = await openRequest(runId!);
-    expect(approvePlan.request.questions).toEqual({ input: { name: "plan", type: "plan", value: "1. Fix totals" } });
+    const plan = { name: "plan", type: "plan", value: "1. Fix totals" };
+    expect(approvePlan.request.questions).toEqual({ input: plan, inputs: [plan] });
     await respondToHuman(db, await acme(), approvePlan.request.id, bo.email, { decision: "approve" }, new Date());
     await gateway.engine.resume(runId!);
     await flush();
