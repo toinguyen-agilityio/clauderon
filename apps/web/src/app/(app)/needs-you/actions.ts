@@ -20,7 +20,11 @@ export async function respondAction(_state: RespondFormState, form: FormData): P
   const runId = String(form.get("runId") ?? "");
   const decision = String(form.get("decision") ?? "");
   let action: HumanAction;
-  if (decision === "approve") action = { decision: "approve" };
+  if (decision === "approve") {
+    // Approve with edits: each edited input arrives as `edit:<name>`.
+    const edits = Object.fromEntries([...form.entries()].flatMap(([key, value]) => (key.startsWith("edit:") && typeof value === "string" ? [[key.slice(5), value]] : [])));
+    action = Object.keys(edits).length > 0 ? { decision: "approve", edits } : { decision: "approve" };
+  }
   else if (decision === "reject") action = { decision: "reject", feedback: String(form.get("feedback") ?? "") };
   else if (decision === "answer") action = { decision: "answer", answers: answersFromForm(form), pending: pendingFromForm(form) };
   else return { error: "Pick Approve, Reject or Answer.", done: false };

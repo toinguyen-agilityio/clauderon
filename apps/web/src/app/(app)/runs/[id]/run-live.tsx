@@ -346,7 +346,7 @@ function Round({ round }: { round: RoundView }) {
       {response && "decision" in response && response.decision === "approve" && (
         <div className="ans decision">
           <span className="who">{who}</span>
-          {round.kind === "turns" ? "Continued" : "Approved"}
+          {round.kind === "turns" ? "Continued" : response.edited ? `Approved with edits to ${response.edited.join(", ")}` : "Approved"}
         </div>
       )}
       {response && "decision" in response && response.decision === "reject" && (
