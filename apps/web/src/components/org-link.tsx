@@ -2,7 +2,7 @@
 
 import NextLink from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useMemo, type ComponentProps, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, type ComponentProps, type ReactNode } from "react";
 import { orgPath, splitOrgPath } from "../org-path";
 
 // The current Organization for client components (ADR 0013): links and navigation to the
@@ -39,10 +39,13 @@ export function useOrgSlug(): string | null {
   return useContext(OrgSlug);
 }
 
-/** The address of one of the current Organization's pages; any other path is left as it is. */
+/**
+ * The address of one of the current Organization's pages; any other path is left as it is.
+ * Stable while the slug is: effects list it as a dependency (the tour redraws on every change).
+ */
 export function useOrgHref(): (path: string) => string {
   const slug = useContext(OrgSlug);
-  return (path) => (slug ? orgPath(slug, path) : path);
+  return useCallback((path: string) => (slug ? orgPath(slug, path) : path), [slug]);
 }
 
 /** `useRouter`, with `push` and `replace` going to the current Organization's pages. */
