@@ -325,6 +325,29 @@ describe("Run engine", () => {
     expect(lines).toEqual(["token ••• and •••", "again •••"]);
   });
 
+  it("#320: an Agent Node's Outputs holding tokens are stored and passed on masked", async () => {
+    const { member, machine, tickets, gateway, agent, clock, flush } = await setup();
+    succeedEverything(agent);
+    const leaky = "ghp_abcdefghijklmnopqrstuvwxyz0123 github_pat_11ABCDEFG0123456789_abcdefghij sk-ant-api03-Zz9_Yy8-Xx7 Bearer ya29.secret app-secret-value";
+    const prompts: string[] = [];
+    agent.respond("node.run", (run, a) => {
+      if (run.kind === "agent") {
+        prompts.push(run.prompt ?? "");
+        a.send("node.result", { attemptId: run.attemptId, exitCode: 0, result: { outputs: { summary: leaky } }, sessionId: "s1", headCommit: "c0ffee" });
+      } else a.send("node.result", { attemptId: run.attemptId, exitCode: 0, result: { tail: "ok", pullRequest: { number: 77, url: "https://github.com/acme/web/pull/77" } }, headCommit: "c0ffee" });
+    });
+    const start = await startSampleBatch(db, member, machine.id, [tickets[0]!.id], clock.now());
+    await gateway.engine.schedule(machine.id);
+    await flush();
+    const runId = start.ok ? start.runIds[0]! : "";
+
+    const stored = JSON.stringify((await attemptsOfRun(db, runId)).map((a) => a.outputs));
+    expect(stored).toContain("••• ••• ••• Bearer ••• •••");
+    expect(stored).not.toMatch(/ghp_|github_pat_|sk-ant-|ya29|app-secret-value/);
+    // A later Agent Node gets the masked value in its prompt.
+    expect(prompts.join(" ")).not.toMatch(/ghp_|github_pat_|sk-ant-|ya29|app-secret-value/);
+  });
+
   it("streams a Run and its logs only to Members of the Run's Organization (ADR 0013)", async () => {
     const { member, machine, tickets, gateway, agent, clock, flush } = await setup();
     succeedEverything(agent);

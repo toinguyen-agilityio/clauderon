@@ -23,3 +23,16 @@ export function mask(text: string, knownSecrets: readonly string[] = []): string
   for (const pattern of TOKEN_PATTERNS) out = out.replace(pattern, MASK);
   return out.replace(BEARER, `$1${MASK}`);
 }
+
+/**
+ * `mask` applied to every string in a JSON-like value, inside arrays and objects too (#320):
+ * a Node's result block and Outputs, before they are sent, stored or passed on.
+ */
+export function maskValue<T>(value: T, knownSecrets: readonly string[] = []): T {
+  if (typeof value === "string") return mask(value, knownSecrets) as T;
+  if (Array.isArray(value)) return value.map((v) => maskValue(v, knownSecrets)) as T;
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, maskValue(v, knownSecrets)])) as T;
+  }
+  return value;
+}
