@@ -1,7 +1,9 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
-import type { LibraryNode, OutputValue as OutputValueType } from "@clauderon/core";
+import { DEFAULT_GRILL_EXIT, DEFAULT_MAX_TURNS, GRILL_EXIT_LABEL, type GrillExit, type LibraryNode, type OutputValue as OutputValueType } from "@clauderon/core";
+import { MarkdownText } from "../../../../components/markdown-text";
+import Link from "../../../../components/org-link";
 import { OutputValue } from "../../../../components/output-value";
 import { outputColor } from "../../../../components/state-pill";
 import { FIcon, kindIcon } from "./flow-icons";
@@ -10,6 +12,60 @@ import type { PreviewNodeState } from "./test-run";
 
 /** What this placement may change in this Flow (FLW-6): its label, extra instructions and optional Outputs. */
 export type PlacementPatch = Partial<Pick<Placement, "label" | "extraInstructions" | "enabledOptionalOutputs" | "sessionFrom">>;
+
+/** What the library Node runs (#321); the same shape as `LibraryNodeSettings` in `@clauderon/db`. */
+export type NodeSettings = { instructions: string; command: string | null; model: string | null; maxTurns: number | null; grillExit: GrillExit | null };
+
+const MODEL_LABEL: Record<string, string> = { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" };
+
+/**
+ * The library Node's own settings, read-only (#321), for every Kind: a Command Node's shell command,
+ * any other Node's instructions (what an Agent is told, what a person approving or answering sees,
+ * what an Input asks for at Start), an Agent or Grill Node's model and turn limit, and when a Grill
+ * Node finishes. They are the same in every Flow that places the Node, so they are changed in the
+ * Node library, which the button opens on this Node.
+ */
+function LibrarySettings({ lib, settings }: { lib: LibraryNode; settings: NodeSettings }) {
+  const agentLike = lib.kind === "agent" || lib.kind === "grill";
+  const command = settings.command?.trim() ?? "";
+  const instructions = settings.instructions.trim();
+  return (
+    <section className="fe-ports fe-lib-settings" aria-label="Library Node">
+      <div className="fe-lib-settings-h">
+        <h3 className="fe-ports-h">From the library</h3>
+        <Link className="btn sm" href={`/flows/library?node=${lib.id}`}>
+          Edit in library
+        </Link>
+      </div>
+      {lib.kind === "command" ? (
+        <>
+          <span className="small">Shell command</span>
+          {command ? <MarkdownText text={`\`\`\`sh\n${command}\n\`\`\``} title={`${lib.name}: shell command`} /> : <span className="faint small">No command.</span>}
+        </>
+      ) : (
+        <>
+          <span className="small">Instructions</span>
+          {instructions ? <MarkdownText text={instructions} title={`${lib.name}: instructions`} /> : <span className="faint small">No instructions.</span>}
+        </>
+      )}
+      {agentLike && (
+        <dl className="fe-lib-facts">
+          <dt>Model</dt>
+          <dd>{settings.model ? (MODEL_LABEL[settings.model] ?? settings.model) : "Default"}</dd>
+          <dt>Turn limit</dt>
+          <dd>{settings.maxTurns ?? `${DEFAULT_MAX_TURNS} (default)`}</dd>
+          {lib.kind === "grill" && (
+            <>
+              <dt>Finishes when</dt>
+              <dd>{GRILL_EXIT_LABEL[settings.grillExit ?? DEFAULT_GRILL_EXIT]}</dd>
+            </>
+          )}
+        </dl>
+      )}
+      <span className="hint">Shared by every Flow that uses this Node. Change it in the Node library.</span>
+    </section>
+  );
+}
 
 const STATE_LABEL: Record<PreviewNodeState, string> = { queued: "Queued", running: "Running", waiting: "Waiting for a person", succeeded: "Succeeded" };
 
@@ -23,6 +79,7 @@ const STATE_LABEL: Record<PreviewNodeState, string> = { queued: "Queued", runnin
 export function NodePanel({
   placement,
   lib,
+  settings,
   readOnly,
   usedOutputs,
   links,
@@ -35,6 +92,8 @@ export function NodePanel({
 }: {
   placement: Placement;
   lib: LibraryNode;
+  /** The library Node's settings; absent for a Node the library no longer has. */
+  settings?: NodeSettings;
   readOnly: boolean;
   /** Names of this Node's Outputs that have an edge. */
   usedOutputs: ReadonlySet<string>;
@@ -74,6 +133,8 @@ export function NodePanel({
             {problems}
           </section>
         )}
+
+        {settings && <LibrarySettings lib={lib} settings={settings} />}
 
         <label className="field">
           <span className="small">Label</span>

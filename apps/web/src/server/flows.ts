@@ -17,10 +17,12 @@ import {
   loadFlowDetail,
   loadPlacementLabels,
   loadLibrary,
+  loadLibrarySettings,
   recordAudit,
   saveFlow,
   type FlowGraphInput,
   type FlowLock,
+  type LibraryNodeSettings,
 } from "@clauderon/db";
 import type { AppDeps, Viewer, OrgContext } from "./deps";
 import { copyName } from "../app/(app)/flows/library/library-view";
@@ -144,6 +146,8 @@ export async function deleteMyFlow(deps: AppDeps, org: OrgContext, viewer: Viewe
 export type EditorData = {
   flow: { id: string; name: string; isSample: boolean };
   library: LibraryNode[];
+  /** Each library Node's instructions or command, model and turn limit, shown read-only in the Node panel (#321). */
+  settings: Record<string, LibraryNodeSettings>;
   graph: Pick<FlowGraphInput, "nodes" | "edges">;
   lock: FlowLock | null;
   /** Locked Flows (FLW-7) and samples (ADR 0013) open read-only. */
@@ -152,12 +156,13 @@ export type EditorData = {
 
 /** What the canvas editor opens with (spec M2 §3). */
 export async function editorData(deps: AppDeps, org: OrgContext, flowId: string): Promise<EditorData | null> {
-  const [detail, library] = await Promise.all([loadFlowDetail(deps.db, org.id, flowId), loadLibrary(deps.db, org.id)]);
+  const [detail, library, settings] = await Promise.all([loadFlowDetail(deps.db, org.id, flowId), loadLibrary(deps.db, org.id), loadLibrarySettings(deps.db, org.id)]);
   if (!detail) return null;
   const lock = detail.flow.isSample ? null : ((await flowLocks(deps.db, [flowId], org.id)).get(flowId) ?? null);
   return {
     flow: { id: detail.flow.id, name: detail.flow.name, isSample: detail.flow.isSample },
     library,
+    settings,
     graph: { nodes: detail.nodes, edges: detail.edges },
     lock,
     readOnly: lock !== null || detail.flow.isSample,
