@@ -124,10 +124,15 @@ function NodeDialog({ node, onClose }: { node: LibraryNodeView | null; onClose: 
 }
 
 /** `tabs` is the Flows area's tab bar: the search box sits at its right end. */
-export function LibraryList({ nodes, tabs }: { nodes: LibraryNodeView[]; tabs: ReactNode }) {
+export function LibraryList({ nodes, tabs, initialOpen = null }: { nodes: LibraryNodeView[]; tabs: ReactNode; initialOpen?: string | null }) {
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<KindGroup | "all">("all");
-  const [open, setOpen] = useState<string | null>(null); // a Node id, or "new"
+  const [open, setOpenState] = useState<string | null>(initialOpen); // a Node id, or "new"
+  // Opened from `?node=` (#321): drop it from the address once the dialog closes, so a reload shows the list.
+  const setOpen = (id: string | null) => {
+    if (id === null && new URLSearchParams(window.location.search).has("node")) window.history.replaceState(window.history.state, "", window.location.pathname);
+    setOpenState(id);
+  };
   const [cloning, setCloning] = useState<string | null>(null);
   const [cloneError, setCloneError] = useState<string | null>(null);
   const [exporting, setExporting] = useState<string | null>(null);

@@ -7,8 +7,10 @@ import type { LibraryNodeView } from "./library-view";
 
 export const dynamic = "force-dynamic";
 
-export default async function LibraryPage() {
+export default async function LibraryPage({ searchParams }: { searchParams: Promise<{ node?: string | string[] }> }) {
   const { org } = await requireOrg();
+  // `?node=<id>` opens that Node for editing: the Flow page's "Edit in library" (#321).
+  const { node: wanted } = await searchParams;
   const [rows, { samples, flows }] = await Promise.all([viewLibrary(deps(org.id), org), viewFlows(deps(org.id), org)]);
   // Only what the list needs, in a shape that can cross to the client (no Dates or lock objects).
   const nodes: LibraryNodeView[] = rows.map((n) => ({
@@ -37,7 +39,7 @@ export default async function LibraryPage() {
         </div>
       </div>
 
-      <LibraryList nodes={nodes} tabs={<FlowsTabs active="library" flows={samples.length + flows.length} nodes={nodes.length} />} />
+      <LibraryList nodes={nodes} initialOpen={typeof wanted === "string" && nodes.some((n) => n.id === wanted) ? wanted : null} tabs={<FlowsTabs active="library" flows={samples.length + flows.length} nodes={nodes.length} />} />
     </>
   );
 }
