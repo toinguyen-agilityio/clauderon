@@ -364,6 +364,18 @@ describe("Agent Nodes (RUN-10, POD-12)", () => {
     expect(link.of("node.log").map((l) => l.text)).toContain("[tool] Edit {\"file\":\"a.ts\"}");
   });
 
+  it("#320: masks tokens and known secrets in the result block before sending", async () => {
+    scriptGit(["h1", "h2"]);
+    const leaky = JSON.stringify({ outputs: { summary: "ghp_abcdefghijklmnopqrstuvwxyz0123 and Bearer ya29.x", notes: ["sk-ant-api03-Zz9_Yy8-Xx7", "machine-token-value"] } });
+    const events = [
+      { type: "system", subtype: "init", session_id: "sess-1" },
+      { type: "result", subtype: "success", is_error: false, session_id: "sess-1", result: "Done.\n```json\n" + leaky + "\n```" },
+    ];
+    system.script(({ argv }) => (argv[2]?.startsWith("claude ") ? { stdout: `${events.map((e) => JSON.stringify(e)).join("\n")}\n` } : undefined));
+    await link.deliver("node.run", nodeRun({ kind: "agent", prompt: "p" }));
+    expect(link.of("node.result")[0]!.result).toEqual({ outputs: { summary: "••• and Bearer •••", notes: ["•••", "•••"] } });
+  });
+
   it("a branch Output needs a commit: HEAD that did not move fails with 'no commit on the branch'", async () => {
     scriptGit(["h1", "h1"]);
     system.script(({ argv }) => (argv[2]?.startsWith("claude ") ? { stdout: `${stream}\n` } : undefined));
