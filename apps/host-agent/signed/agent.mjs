@@ -3822,6 +3822,14 @@ function mask(text, knownSecrets = []) {
   for (const pattern of TOKEN_PATTERNS) out = out.replace(pattern, MASK);
   return out.replace(BEARER, `$1${MASK}`);
 }
+function maskValue(value, knownSecrets = []) {
+  if (typeof value === "string") return mask(value, knownSecrets);
+  if (Array.isArray(value)) return value.map((v) => maskValue(v, knownSecrets));
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, maskValue(v, knownSecrets)]));
+  }
+  return value;
+}
 
 // ../../packages/core/src/library.ts
 var CREATABLE_KINDS = NODE_KINDS.filter((k) => !isEntryKind(k));
@@ -25030,7 +25038,7 @@ async function runNode(link, system, options, run2, counter = { next: 0 }, start
       for (let at = 0; at < turns.length; at += MAX_TURNS_PER_MESSAGE) {
         link.send("node.turns", { attemptId: run2.attemptId, turns: turns.slice(at, at + MAX_TURNS_PER_MESSAGE) });
       }
-      result = claudeResult(finalText);
+      result = maskValue(claudeResult(finalText), secrets);
       if (exitCode !== 0) error62 = hide2(errors.reason(exitCode));
       if (maxTurnsReached) error62 = `Claude reached the turn limit${run2.maxTurns ? ` (${run2.maxTurns} turns)` : ""}`;
       if (unknownSession && result === void 0) {
@@ -25606,9 +25614,9 @@ async function updateAgent(opts) {
 
 // src/version.ts
 var AGENT_VERSION = "0.8.0";
-var SEQ = true ? 1796208309 : null;
+var SEQ = true ? 1796352979 : null;
 var PUBLIC_KEY = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA+OTaYL4QUOGoUfKG69aLtFEgBLCDc4G54gtOgzMRZ6c=\n-----END PUBLIC KEY-----\n".trim() !== "" ? "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA+OTaYL4QUOGoUfKG69aLtFEgBLCDc4G54gtOgzMRZ6c=\n-----END PUBLIC KEY-----\n" : null;
-var BUILD = true ? "55057362d7" : null;
+var BUILD = true ? "f8dcc28e2f" : null;
 var VERSION = BUILD ? `${AGENT_VERSION}+${BUILD}` : `${AGENT_VERSION}-dev`;
 var OPEN_PR_SCRIPT = true ? '#!/usr/bin/env bash\n# clauderon-open-pr: the "Open a pull request" Node (spec M1 \xA74.5, RUN-11).\n# Runs as `pod` in the Run\'s worktree with the Starter\'s own gh login, so the\n# push and the pull request are theirs (ADR 0001). Reads its inputs from the\n# environment the Host Agent sets; prints one JSON line with the pull request.\nset -euo pipefail\n\n: "${CLAUDERON_BASE:?not set}" "${CLAUDERON_BRANCH:?not set}" "${CLAUDERON_TITLE:?not set}"\n\ngit fetch --quiet origin "$CLAUDERON_BASE"\nahead=$(git rev-list --count "origin/$CLAUDERON_BASE..HEAD")\nif [ "$ahead" -eq 0 ]; then\n  echo "no changes"\n  exit 0\nfi\n\ngit push --quiet --set-upstream origin "HEAD:refs/heads/$CLAUDERON_BRANCH"\n\nexisting=$(gh pr list --head "$CLAUDERON_BRANCH" --state open --json number,url --jq \'.[0] // empty\')\nif [ -n "$existing" ]; then\n  # Pushing is enough: the open pull request now shows the new commits.\n  number=$(jq -r .number <<<"$existing")\n  url=$(jq -r .url <<<"$existing")\n  echo "reusing pull request #$number"\nelse\n  body=$(mktemp)\n  trap \'rm -f "$body"\' EXIT\n  {\n    if [ -n "${CLAUDERON_SUMMARY_FILE:-}" ] && [ -s "$CLAUDERON_SUMMARY_FILE" ]; then\n      echo "## Summary"\n      echo\n      cat "$CLAUDERON_SUMMARY_FILE"\n      echo\n      echo\n    fi\n    if [ -n "${CLAUDERON_TEST_RESULT_FILE:-}" ] && [ -s "$CLAUDERON_TEST_RESULT_FILE" ]; then\n      echo "## Test result"\n      echo\n      echo \'```\'\n      cat "$CLAUDERON_TEST_RESULT_FILE"\n      echo\n      echo \'```\'\n      echo\n    fi\n    # A Run started without a Ticket has no issue to refer to.\n    if [ -n "${CLAUDERON_ISSUE_NUMBER:-}" ]; then\n      echo "Refs #$CLAUDERON_ISSUE_NUMBER"\n    fi\n  } >"$body"\n  url=$(gh pr create --base "$CLAUDERON_BASE" --head "$CLAUDERON_BRANCH" --title "$CLAUDERON_TITLE${CLAUDERON_ISSUE_NUMBER:+ (#$CLAUDERON_ISSUE_NUMBER)}" --body-file "$body")\n  number=$(gh pr view "$url" --json number --jq .number)\nfi\n\njq -cn --argjson number "$number" --arg url "$url" \'{pullRequest: {number: $number, url: $url}}\'\n' : null;
 
