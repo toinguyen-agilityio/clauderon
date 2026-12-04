@@ -19,6 +19,7 @@ import {
   CONTINUE_TURNS,
   DEFAULT_MAX_TURNS,
   mask,
+  maskValue,
   nextNode,
   parseGrillQuestions,
   renderRetryContext,
@@ -559,9 +560,12 @@ export class RunEngine {
       if (result.error) {
         return this.failAttempt(ctx, attempt.id, this.hide(result.error), end);
       }
+      // The Agent masks its result block; masked again here, strings inside objects too, before
+      // anything from it is stored or passed on (#320, NFR-1).
+      const answer = maskValue(result.result, this.opts.secrets);
       if (node.kind === "grill") {
         // Questions instead of Outputs: a new round for a person (spec M3 §2.2).
-        const asked = parseGrillQuestions(result.result);
+        const asked = parseGrillQuestions(answer);
         if (asked && !asked.ok) return this.failAttempt(ctx, attempt.id, asked.reason, end);
         // Outputs while a question is still open, or before the person approved (`approval` exit):
         // the Gateway asks those first, so the Grill cannot skip to the next Node early (#274).
@@ -578,14 +582,15 @@ export class RunEngine {
         }
       }
       if (node.kind === "agent" || node.kind === "grill") {
-        const checked = checkAgentResult(node, node.enabledOptionalOutputs, result.result, result.headCommit ? branch : undefined);
+        const checked = checkAgentResult(node, node.enabledOptionalOutputs, answer, result.headCommit ? branch : undefined);
         if (!checked.ok) return this.failAttempt(ctx, attempt.id, checked.reason, end);
         outputs = checked.outputs;
       } else {
-        const facts = (result.result ?? {}) as { tail?: string; pullRequest?: { number: number; url: string } };
+        const facts = (answer ?? {}) as { tail?: string; pullRequest?: { number: number; url: string } };
         outputs = commandOutputs(node.outputs, node.enabledOptionalOutputs, { exitCode: result.exitCode, tail: facts.tail ?? "", pullRequest: facts.pullRequest }, branch);
       }
 
+      outputs = outputs.map((o) => ({ ...o, value: maskValue(o.value, this.opts.secrets) }));
       await finishAttempt(this.opts.db, attempt.id, { state: "succeeded", ...end, outputs });
       const pullRequest = outputs.find((o) => o.type === "pull-request")?.value as { number: number; url: string } | undefined;
       if (pullRequest) {

@@ -779,6 +779,7 @@ export function FlowEditor({ data, notice }: { data: EditorData; notice?: ReactN
             key={selectedPlacement.id}
             placement={selectedPlacement}
             lib={selectedLib}
+            settings={data.settings[selectedLib.id]}
             readOnly={readOnly || running}
             usedOutputs={usedOutputs}
             links={links}

@@ -23,6 +23,22 @@ export async function loadLibrary(db: Db, orgId: string): Promise<LibraryNode[]>
   }));
 }
 
+/**
+ * What a library Node does, by Node id (#321): its instructions or shell command, an Agent or
+ * Grill Node's model and turn limit, and when a Grill Node finishes.
+ */
+export type LibraryNodeSettings = { instructions: string; command: string | null; model: string | null; maxTurns: number | null; grillExit: GrillExit | null };
+
+export async function loadLibrarySettings(db: Db, orgId: string): Promise<Record<string, LibraryNodeSettings>> {
+  const rows = await db
+    .select({ id: node.id, instructions: node.instructions, command: node.command, model: node.model, maxTurns: node.maxTurns, grillExit: node.grillExit })
+    .from(node)
+    .where(nodeVisibleTo(orgId));
+  return Object.fromEntries(
+    rows.map(({ id, grillExit, ...settings }) => [id, { ...settings, grillExit: (GRILL_EXITS as readonly string[]).includes(grillExit ?? "") ? (grillExit as GrillExit) : null }]),
+  );
+}
+
 export async function loadFlow(db: Db, flowId: string): Promise<Flow> {
   const nodes = await db.select().from(flowNode).where(eq(flowNode.flowId, flowId));
   const edges = await db.select().from(flowEdge).where(eq(flowEdge.flowId, flowId));
