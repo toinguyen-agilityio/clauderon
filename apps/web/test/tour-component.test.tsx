@@ -140,17 +140,18 @@ describe("guided tour", () => {
     await waitFor(() => expect(popoverTitle()).toBe("Machines"));
   });
 
-  it("shows Take the tour in the saved language, and switching language changes it at once", async () => {
+  it("keeps Take the tour in English; switching language changes only the tour's text", async () => {
     localStorage.setItem(TOUR_KEY, JSON.stringify({ status: "skipped", step: 0, lang: "vi" }));
     mount();
-    expect(await screen.findByText("Xem hướng dẫn")).toBeTruthy();
+    expect(screen.getByText("Take the tour")).toBeTruthy();
     cleanup();
     localStorage.clear();
     mount();
     takeTour();
     await waitFor(() => expect(popoverTitle()).toBe("Machines"));
     fireEvent.click(screen.getByText("Tiếng Việt"));
-    expect(await screen.findByText("Xem hướng dẫn")).toBeTruthy();
+    expect(await screen.findByText("English")).toBeTruthy();
+    expect(screen.getByText("Take the tour")).toBeTruthy();
     expect(saved().lang).toBe("vi");
   });
 

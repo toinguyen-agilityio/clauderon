@@ -165,6 +165,34 @@ export const messageSchemas = {
   }),
   "flow.draftKill": z.object({ jobId: z.string() }),
 
+  // A Node's Claude transcript, read on demand from the Starter's Machine (ADR 0016). Nothing of it is
+  // stored. Agents before 0.8.0 do not know them.
+  "session.read": z.object({
+    requestId: z.string(),
+    sessionId: z.string(),
+    /** The session this one was forked from (ADR 0015): its lines are left out of the answer. */
+    sourceSessionId: z.string().optional(),
+  }),
+  "session.transcript": z.object({
+    requestId: z.string(),
+    /** False when Claude Code no longer has the session file. */
+    found: z.boolean(),
+    // TRANSCRIPT_LIMITS of @clauderon/core, masked by the Agent.
+    messages: z
+      .array(
+        z.object({
+          role: z.enum(["user", "assistant"]),
+          at: z.string().nullable(),
+          text: z.string().max(8_001),
+          calls: z.array(z.object({ tool: z.string().max(65), target: z.string().max(121).nullable() })).max(64),
+        }),
+      )
+      .max(400),
+    truncated: z.boolean(),
+    inherited: z.number().int().nonnegative(),
+    error: z.string().optional(),
+  }),
+
 } as const;
 
 export type MessageType = keyof typeof messageSchemas;

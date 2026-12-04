@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { ATTACHMENTS_DIR, MAX_TURNS_PER_MESSAGE, mask, tailLines } from "@clauderon/core";
+import { ATTACHMENTS_DIR, MAX_TURNS_PER_MESSAGE, mask, maskValue, tailLines } from "@clauderon/core";
 import type { Payload } from "@clauderon/protocol";
 import { CLAUDE_ENV, ClaudeErrorWatch, TurnRecorder, claudeCommand, claudeResult, parseClaudeLine } from "./claude";
 import { errorText, type AgentLink, type Log } from "./link";
@@ -266,7 +266,7 @@ export async function runNode(
       for (let at = 0; at < turns.length; at += MAX_TURNS_PER_MESSAGE) {
         link.send("node.turns", { attemptId: run.attemptId, turns: turns.slice(at, at + MAX_TURNS_PER_MESSAGE) });
       }
-      result = claudeResult(finalText);
+      result = maskValue(claudeResult(finalText), secrets); // Outputs are masked like log lines (#320)
       if (exitCode !== 0) error = hide(errors.reason(exitCode));
       // Said in `error` too, so an older Gateway fails the Node as before (#218).
       if (maxTurnsReached) error = `Claude reached the turn limit${run.maxTurns ? ` (${run.maxTurns} turns)` : ""}`;

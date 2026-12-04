@@ -19,6 +19,7 @@ import {
   createTestDatabase,
   memberRow,
   machineRow,
+  membershipRow,
   projectRow,
   startSampleBatch,
   ticketRow,
@@ -28,7 +29,7 @@ import {
 import type { AppDeps, OrgContext } from "../src/server/deps";
 import { cloneMyFlow, deleteMyFlow, editorData, saveMyFlow } from "../src/server/flows";
 import { createMyNode, deleteMyNode, updateMyNode } from "../src/server/library";
-import { approveMyPairing, removeMachine, setMyMachineSettings } from "../src/server/machines";
+import { approveMyPairing, removeMachine, setMyMachineSettings, viewMachine } from "../src/server/machines";
 import { cancelRunAs, needsYouCount, respondAs, retryAs, viewAudit, viewNeedsYou, viewRun } from "../src/server/runs";
 import { startRuns } from "../src/server/start";
 
@@ -111,6 +112,40 @@ async function waitAt(runId: string, flowNodeId: string, kind: "approve" | "gril
 }
 
 describe("Approve and Reject (spec M3 §2.1)", () => {
+  it("Approve with edits passes the edited plan on, names what was edited and records it in the audit", async () => {
+    const f = await fixture();
+    const { runId, nodeId } = await planRun(f);
+    const { attempt, request } = await waitAt(runId, nodeId("Approve a plan"), "approve");
+
+    expect(await respondAs(deps, org, f.bo, request.id, { decision: "approve", edits: { plan: "1. Fix totals\r\n2. Keep the old API" } })).toEqual({ ok: true });
+
+    const outputs = await db.select().from(schema.output);
+    expect(outputs).toEqual([expect.objectContaining({ attemptId: attempt.id, name: "plan", type: "plan", value: "1. Fix totals\n2. Keep the old API" })]);
+    const [answered] = await db.select().from(schema.humanRequest).where(sql`${schema.humanRequest.id} = ${request.id}`);
+    expect(answered!.response).toEqual({ decision: "approve", edited: ["plan"] });
+    expect((await audit()).find((e) => e.action === "run.approve")).toMatchObject({ actorEmail: "bo@example.com", detail: { edited: true } });
+
+    const view = await viewRun(deps, org, runId);
+    if (view === "not-found") throw new Error("no run");
+    const round = view.timeline.find((n) => n.name === "Approve a plan")!.attempts[0]!.rounds[0]!;
+    expect(round.response).toEqual({ decision: "approve", edited: ["plan"] });
+  });
+
+  it("offers the text inputs for editing and refuses an empty edit without answering the request", async () => {
+    const f = await fixture();
+    const { runId, nodeId } = await planRun(f);
+    const { request } = await waitAt(runId, nodeId("Approve a plan"), "approve");
+
+    const view = await viewRun(deps, org, runId);
+    if (view === "not-found") throw new Error("no run");
+    expect(view.timeline.find((n) => n.name === "Approve a plan")!.openRequest!.editable).toEqual([{ name: "plan", type: "plan", value: "1. Fix totals" }]);
+    expect((await viewNeedsYou(deps, org))[0]!.editable).toEqual([{ name: "plan", type: "plan", value: "1. Fix totals" }]);
+
+    expect(await respondAs(deps, org, f.bo, request.id, { decision: "approve", edits: { plan: " " } })).toEqual({ ok: false, error: "“plan” cannot be empty." });
+    const [open] = await db.select().from(schema.humanRequest).where(sql`${schema.humanRequest.id} = ${request.id}`);
+    expect(open!.respondedAt).toBeNull();
+  });
+
   it("T3-2: Approve passes the input through as the Output, the Run continues and the Gateway is told; audited", async () => {
     const f = await fixture();
     const { runId, nodeId } = await planRun(f);
@@ -509,5 +544,52 @@ describe("Audit (T3-12, RUN-15, spec M3 §7)", () => {
       ["run.cancel", "bo@example.com"],
       ["run.start", "ann@example.com"],
     ]);
+  });
+});
+
+describe("Claude sessions of a Run (ADR 0016)", () => {
+  /** A Run failed at its Approve Node after a Grill round, its worktree kept. */
+  async function keptRun(f: Awaited<ReturnType<typeof fixture>>) {
+    const run = await planRun(f);
+    const grill = await createAttempt(db, { runId: run.runId, flowNodeId: run.nodeId("Grill a plan"), number: 1, startedAt: clock.now() });
+    await db.update(schema.attempt).set({ state: "succeeded", claudeSessionId: "sess-1", endedAt: clock.now() }).where(sql`${schema.attempt.id} = ${grill.id}`);
+    const { request } = await waitAt(run.runId, run.nodeId("Approve a plan"), "approve");
+    await respondAs(deps, org, f.bo, request.id, { decision: "reject", feedback: "No." });
+    await db.update(schema.run).set({ worktreePath: "/home/ann/.clauderon/runs/r1" }).where(sql`${schema.run.id} = ${run.runId}`);
+    return run;
+  }
+
+  it("gives only the Starter each Attempt's session id and the kept worktree to resume it in", async () => {
+    const f = await fixture();
+    const { runId } = await keptRun(f);
+
+    const mine = await viewRun(deps, org, runId, f.ann.id);
+    if (mine === "not-found") throw new Error("no run");
+    expect(mine).toMatchObject({ isStarter: true, resumeIn: "/home/ann/.clauderon/runs/r1" });
+    expect(mine.timeline.find((n) => n.name === "Grill a plan")!.attempts[0]).toMatchObject({ claudeSessionId: "sess-1" });
+
+    const theirs = await viewRun(deps, org, runId, f.bo.id);
+    if (theirs === "not-found") throw new Error("no run");
+    expect(theirs).toMatchObject({ isStarter: false, resumeIn: null });
+    expect(theirs.timeline.find((n) => n.name === "Grill a plan")!.attempts[0]).toMatchObject({ claudeSessionId: null });
+  });
+
+  it("lists the owner's kept worktrees on the Machine page until the Run is cancelled", async () => {
+    const f = await fixture();
+    await membershipRow(db, f.ann.id, "member", org.id);
+    await membershipRow(db, f.bo.id, "member", org.id);
+    const { runId } = await keptRun(f);
+
+    const mine = await viewMachine(deps, org, f.ann, f.machine.id);
+    if (mine === "not-found") throw new Error("no machine");
+    expect(mine.keptWorktrees).toEqual([expect.objectContaining({ runId, state: "failed", key: expect.stringMatching(/#1$/) })]);
+    const theirs = await viewMachine(deps, org, f.bo, f.machine.id);
+    if (theirs === "not-found") throw new Error("no machine");
+    expect(theirs.keptWorktrees).toEqual([]);
+
+    expect(await cancelRunAs(deps, org, f.ann, runId)).toEqual({ ok: true });
+    const after = await viewMachine(deps, org, f.ann, f.machine.id);
+    if (after === "not-found") throw new Error("no machine");
+    expect(after.keptWorktrees).toEqual([]);
   });
 });

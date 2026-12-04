@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
 import type { Db } from "./client";
 import { recordAudit } from "./access";
 import { runProjectId, runTitle } from "./runs";
@@ -182,6 +182,7 @@ export type MachineRun = {
   state: (typeof run.$inferSelect)["state"];
   queuedAt: Date;
   startedAt: Date | null;
+  endedAt: Date | null;
   ticketNumber: number | null;
   ticketTitle: string;
   projectId: string;
@@ -190,7 +191,7 @@ export type MachineRun = {
 export type QueuedRun = MachineRun;
 
 /** Each Machine's Runs in the given states, oldest first. */
-async function machineRunsIn(db: Db, machineIds: readonly string[], states: MachineRun["state"][], orgId?: string): Promise<Map<string, MachineRun[]>> {
+async function machineRunsIn(db: Db, machineIds: readonly string[], states: MachineRun["state"][], orgId?: string, withWorktree = false): Promise<Map<string, MachineRun[]>> {
   const byMachine = new Map<string, MachineRun[]>(machineIds.map((id) => [id, []]));
   if (machineIds.length === 0) return byMachine;
   const rows = await db
@@ -200,6 +201,7 @@ async function machineRunsIn(db: Db, machineIds: readonly string[], states: Mach
       state: run.state,
       queuedAt: run.queuedAt,
       startedAt: run.startedAt,
+      endedAt: run.endedAt,
       ticketNumber: ticket.number,
       ticketTitle: runTitle,
       projectId: runProjectId,
@@ -208,10 +210,18 @@ async function machineRunsIn(db: Db, machineIds: readonly string[], states: Mach
     .from(run)
     .leftJoin(ticket, eq(ticket.id, run.ticketId))
     .leftJoin(flow, eq(flow.id, run.flowId))
-    .where(and(inArray(run.machineId, [...machineIds]), inArray(run.state, states), orgId ? eq(run.orgId, orgId) : undefined))
+    .where(and(inArray(run.machineId, [...machineIds]), inArray(run.state, states), orgId ? eq(run.orgId, orgId) : undefined, withWorktree ? isNotNull(run.worktreePath) : undefined))
     .orderBy(asc(run.queuedAt), asc(run.id));
   for (const { machineId, ...entry } of rows) byMachine.get(machineId!)!.push(entry);
   return byMachine;
+}
+
+/**
+ * Failed or Interrupted Runs of each Machine whose worktree is still kept (RUN-14), oldest first:
+ * the Machine page lists them so their owner can Cancel them, which removes the worktree (ADR 0016).
+ */
+export function keptWorktreeRuns(db: Db, machineIds: readonly string[], orgId?: string): Promise<Map<string, MachineRun[]>> {
+  return machineRunsIn(db, machineIds, ["failed", "interrupted"], orgId, true);
 }
 
 /** The Queued Runs of each Machine in the order they will start (POD-3, spec M2 §6); with `orgId`, only that Organization's. */

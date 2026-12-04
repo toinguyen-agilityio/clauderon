@@ -1,3 +1,5 @@
+import { isTextInputType } from "./flow";
+
 // Human Nodes and Retry (spec M3 §2, §4): the shapes stored on
 // `human_request` and `attempt.retry_context`, and the prompt parts built from
 // them. Pure functions, shared by the Gateway and the web app.
@@ -38,7 +40,8 @@ export type GrillAnswers = Record<string, string>;
 
 /** `human_request.response`: what the person decided, or that a Cancel closed it. */
 export type HumanResponse =
-  | { decision: "approve" }
+  /** `edited`: the inputs a person changed before approving (Approve with edits); absent when none. */
+  | { decision: "approve"; edited?: string[] }
   | { decision: "reject"; feedback: string }
   | { decision: "answer"; answers: GrillAnswers; pending?: string[] }
   | { cancelled: true };
@@ -49,8 +52,72 @@ export type TurnsSubject = { turns: number };
 /** The prompt that resumes a session a person let go on after its turn limit (#218). */
 export const CONTINUE_PROMPT = "You reached the turn limit and a person let you go on. Continue where you left off, then finish with the result block as asked before.\n";
 
-/** What an Approve request holds in `questions`: the input Output it passes through. */
-export type ApproveSubject = { input: { name: string; type: string; value: unknown } | null };
+export type ApproveInput = { name: string; type: string; value: unknown };
+
+/**
+ * What an Approve request holds in `questions`: the inputs it passes through. `input` is the
+ * first one, which the pages show; `inputs` has them all, and is absent on requests stored by an
+ * older Gateway.
+ */
+export type ApproveSubject = { input: ApproveInput | null; inputs?: ApproveInput[] };
+
+/** The most characters one edited input may hold, as for a text Input of a Run. */
+export const APPROVE_EDIT_MAX = 20_000;
+
+/** Every input of an Approve request, also of one stored before `inputs` existed. */
+export function approveInputs(subject: ApproveSubject | null): ApproveInput[] {
+  return subject?.inputs ?? (subject?.input ? [subject.input] : []);
+}
+
+/** The inputs a person may edit before approving: a plan, summary or text held as a string. */
+export function editableApproveInputs(subject: ApproveSubject | null): ApproveInput[] {
+  return approveInputs(subject).filter((i) => isTextInputType(i.type) && typeof i.value === "string");
+}
+
+export type ApproveEdits = { ok: true; subject: ApproveSubject; edited: string[] } | { ok: false; error: string };
+
+/**
+ * Approve with edits: replaces the value of each edited input, named as on the request, before
+ * it passes through. Only text inputs can be edited and none may be emptied. An edit that equals
+ * the input, line endings aside, changes nothing and is not counted as edited.
+ */
+export function applyApproveEdits(subject: ApproveSubject | null, edits: Readonly<Record<string, string>>): ApproveEdits {
+  const editable = new Map(editableApproveInputs(subject).map((i) => [i.name, i]));
+  const changed = new Map<string, string>();
+  for (const [name, raw] of Object.entries(edits)) {
+    const input = editable.get(name);
+    if (!input) return { ok: false, error: `“${name}” cannot be edited: only a plan, summary or text input can.` };
+    // A browser sends a textarea's line breaks as CRLF.
+    const text = raw.replace(/\r\n?/g, "\n");
+    if (!text.trim()) return { ok: false, error: `“${name}” cannot be empty.` };
+    if (text.length > APPROVE_EDIT_MAX) return { ok: false, error: `“${name}” is longer than ${APPROVE_EDIT_MAX.toLocaleString("en-US")} characters.` };
+    if (text !== input.value) changed.set(name, text);
+  }
+  const inputs = approveInputs(subject).map((i) => (changed.has(i.name) ? { ...i, value: changed.get(i.name) } : i));
+  return { ok: true, subject: { input: inputs[0] ?? null, inputs }, edited: [...changed.keys()] };
+}
+
+/**
+ * The Outputs an approved request writes (FLW-2): each input passes through unchanged as the
+ * Output of its type, the one of the same name first. A lone input whose type no Output has
+ * goes to the first Output, as it always did.
+ */
+export function approvedOutputs(subject: ApproveSubject | null, outputs: readonly { name: string; type: string }[]): { name: string; type: string; value: unknown }[] {
+  const inputs = approveInputs(subject);
+  const used = new Set<string>();
+  const written: { name: string; type: string; value: unknown }[] = [];
+  for (const input of inputs) {
+    const free = outputs.filter((o) => !used.has(o.name));
+    const out =
+      free.find((o) => o.type === input.type && o.name === input.name) ??
+      free.find((o) => o.type === input.type) ??
+      (inputs.length === 1 ? free[0] : undefined);
+    if (!out) continue;
+    used.add(out.name);
+    written.push({ name: out.name, type: out.type, value: input.value });
+  }
+  return written;
+}
 
 /**
  * The questions of a Grill result (M0 §6), or null when the result holds none.

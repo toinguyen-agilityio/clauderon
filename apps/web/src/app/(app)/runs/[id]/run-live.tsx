@@ -14,6 +14,7 @@ import { NodeInspector } from "./node-inspector";
 import { currentNodeId } from "./run-diagram";
 import { RunDiagram } from "./run-flow-diagram";
 import { RetryFromHere } from "./retry-run";
+import { TranscriptView, resumeCommand } from "./transcript-view";
 
 type Timeline = Exclude<Awaited<ReturnType<typeof viewRun>>, "not-found">["timeline"];
 type TimelineNode = Timeline[number];
@@ -48,6 +49,8 @@ export function RunLive({
   timeline,
   runEnded,
   retryable,
+  isStarter,
+  resumeIn,
   retryContext,
 }: {
   runId: string;
@@ -57,6 +60,10 @@ export function RunLive({
   runEnded: boolean;
   /** Failed or Interrupted: every Node offers Retry from here (spec M3 §4). */
   retryable: boolean;
+  /** The viewer started this Run: only they read its Claude transcripts (ADR 0016). */
+  isStarter: boolean;
+  /** The kept worktree of a Failed or Interrupted Run, for the Starter's resume command. */
+  resumeIn: string | null;
   /** What a retried Node would be told, before the note. */
   retryContext: string | null;
 }) {
@@ -71,7 +78,7 @@ export function RunLive({
 
   const [lines, setLines] = useState<Line[]>([]);
   const [follow, setFollow] = useState(true);
-  const [view, setView] = useState<"log" | "inspector">("log");
+  const [view, setView] = useState<"log" | "inspector" | "transcript">("log");
   const logBox = useRef<HTMLPreElement>(null);
 
   // Run changes refresh the server-rendered page.
@@ -107,6 +114,14 @@ export function RunLive({
   useEffect(() => {
     if (follow && logBox.current) logBox.current.scrollTop = logBox.current.scrollHeight;
   }, [lines, follow]);
+
+  /** Selects the Node and Attempt that `attemptId` belongs to, e.g. the source of a continued session. */
+  const openAttempt = (attemptId: string) => {
+    const owner = timeline.find((n) => n.attempts.some((a) => a.id === attemptId));
+    if (!owner) return;
+    setSelectedId(owner.id);
+    setAttemptPick({ ...attemptPick, [owner.id]: attemptId });
+  };
 
   if (!node) return null;
   const [letter, kindLabel] = KIND[node.kind] ?? ["?", node.kind];
@@ -244,6 +259,11 @@ export function RunLive({
                   <button type="button" role="tab" aria-selected={view === "inspector"} className={view === "inspector" ? "on" : ""} onClick={() => setView("inspector")}>
                     Inspector
                   </button>
+                  {isStarter && (node.kind === "agent" || node.kind === "grill") && (
+                    <button type="button" role="tab" aria-selected={view === "transcript"} className={view === "transcript" ? "on" : ""} onClick={() => setView("transcript")}>
+                      Transcript
+                    </button>
+                  )}
                 </div>
                 {view === "log" && (
                   <div className="ns-bar-end">
@@ -266,6 +286,30 @@ export function RunLive({
                 <div className="empty card">
                   <b>No Claude session to inspect</b>
                   This Node does not run Claude. Its output is in the Log.
+                </div>
+              ))}
+
+            {view === "transcript" && !isEntryKind(node.kind) && node.kind !== "agent" && node.kind !== "grill" && (
+              <div className="empty card">
+                <b>No Claude session to read</b>
+                This Node does not run Claude. Its output is in the Log.
+              </div>
+            )}
+
+            {view === "transcript" &&
+              isStarter &&
+              (node.kind === "agent" || node.kind === "grill") &&
+              (attempt.claudeSessionId ? (
+                <TranscriptView
+                  key={attempt.id}
+                  attemptId={attempt.id}
+                  resume={resumeIn && attempt.state !== "running" ? resumeCommand(resumeIn, attempt.claudeSessionId) : null}
+                  onOpenSource={openAttempt}
+                />
+              ) : (
+                <div className="empty card">
+                  <b>No Claude session yet</b>
+                  {attempt.state === "running" ? "Claude has not reported its session yet: use the Log for now." : "This Attempt did not report a Claude session."}
                 </div>
               ))}
 
@@ -346,7 +390,7 @@ function Round({ round }: { round: RoundView }) {
       {response && "decision" in response && response.decision === "approve" && (
         <div className="ans decision">
           <span className="who">{who}</span>
-          {round.kind === "turns" ? "Continued" : "Approved"}
+          {round.kind === "turns" ? "Continued" : response.edited ? `Approved with edits to ${response.edited.join(", ")}` : "Approved"}
         </div>
       )}
       {response && "decision" in response && response.decision === "reject" && (

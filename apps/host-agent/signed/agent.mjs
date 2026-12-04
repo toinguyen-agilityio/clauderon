@@ -18,9 +18,9 @@ var __commonJS = (cb, mod) => function __require2() {
     throw mod = 0, e;
   }
 };
-var __export = (target, all) => {
+var __export = (target2, all) => {
   for (var name in all)
-    __defProp(target, name, { get: all[name], enumerable: true });
+    __defProp(target2, name, { get: all[name], enumerable: true });
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
@@ -30,12 +30,12 @@ var __copyProps = (to, from, except, desc) => {
   }
   return to;
 };
-var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+var __toESM = (mod, isNodeMode, target2) => (target2 = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
   // If the importer is in node compatibility mode or this is not an ESM
   // file that has been converted to a CommonJS file using a Babel-
   // compatible transform (i.e. "__esModule" has not been set), then set
   // "default" to the CommonJS "module.exports" for node compatibility.
-  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target2, "default", { value: mod, enumerable: true }) : target2,
   mod
 ));
 
@@ -72,17 +72,17 @@ var require_buffer_util = __commonJS({
     function concat(list, totalLength) {
       if (list.length === 0) return EMPTY_BUFFER;
       if (list.length === 1) return list[0];
-      const target = Buffer.allocUnsafe(totalLength);
+      const target2 = Buffer.allocUnsafe(totalLength);
       let offset = 0;
       for (let i = 0; i < list.length; i++) {
         const buf = list[i];
-        target.set(buf, offset);
+        target2.set(buf, offset);
         offset += buf.length;
       }
       if (offset < totalLength) {
-        return new FastBuffer(target.buffer, target.byteOffset, offset);
+        return new FastBuffer(target2.buffer, target2.byteOffset, offset);
       }
-      return target;
+      return target2;
     }
     function _mask(source, mask2, output2, offset, length) {
       for (let i = 0; i < length; i++) {
@@ -1516,32 +1516,32 @@ var require_sender = __commonJS({
           offset += 2;
           payloadLength = 126;
         }
-        const target = Buffer.allocUnsafe(merge2 ? dataLength + offset : offset);
-        target[0] = options.fin ? options.opcode | 128 : options.opcode;
-        if (options.rsv1) target[0] |= 64;
-        target[1] = payloadLength;
+        const target2 = Buffer.allocUnsafe(merge2 ? dataLength + offset : offset);
+        target2[0] = options.fin ? options.opcode | 128 : options.opcode;
+        if (options.rsv1) target2[0] |= 64;
+        target2[1] = payloadLength;
         if (payloadLength === 126) {
-          target.writeUInt16BE(dataLength, 2);
+          target2.writeUInt16BE(dataLength, 2);
         } else if (payloadLength === 127) {
-          target[2] = target[3] = 0;
-          target.writeUIntBE(dataLength, 4, 6);
+          target2[2] = target2[3] = 0;
+          target2.writeUIntBE(dataLength, 4, 6);
         }
         if (!options.mask) {
-          return dataLength ? [target, data] : [target];
+          return dataLength ? [target2, data] : [target2];
         }
-        target[1] |= 128;
-        target[offset - 4] = mask2[0];
-        target[offset - 3] = mask2[1];
-        target[offset - 2] = mask2[2];
-        target[offset - 1] = mask2[3];
-        if (!dataLength) return [target];
-        if (skipMasking) return [target, data];
+        target2[1] |= 128;
+        target2[offset - 4] = mask2[0];
+        target2[offset - 3] = mask2[1];
+        target2[offset - 2] = mask2[2];
+        target2[offset - 1] = mask2[3];
+        if (!dataLength) return [target2];
+        if (skipMasking) return [target2, data];
         if (merge2) {
-          applyMask(data, mask2, target, offset, dataLength);
-          return [target];
+          applyMask(data, mask2, target2, offset, dataLength);
+          return [target2];
         }
         applyMask(data, mask2, data, 0, dataLength);
-        return [target, data];
+        return [target2, data];
       }
       /**
        * Sends a close message to the other peer.
@@ -3772,7 +3772,7 @@ import { randomUUID } from "node:crypto";
 import { openSync } from "node:fs";
 import { chmod as chmod2, mkdir as mkdir4, writeFile as writeFile5 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
-import { join as join7, resolve } from "node:path";
+import { join as join8, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
@@ -3822,6 +3822,14 @@ function mask(text, knownSecrets = []) {
   for (const pattern of TOKEN_PATTERNS) out = out.replace(pattern, MASK);
   return out.replace(BEARER, `$1${MASK}`);
 }
+function maskValue(value, knownSecrets = []) {
+  if (typeof value === "string") return mask(value, knownSecrets);
+  if (Array.isArray(value)) return value.map((v) => maskValue(v, knownSecrets));
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, maskValue(v, knownSecrets)]));
+  }
+  return value;
+}
 
 // ../../packages/core/src/library.ts
 var CREATABLE_KINDS = NODE_KINDS.filter((k) => !isEntryKind(k));
@@ -3834,6 +3842,12 @@ var FLOW_FILE_VERSION = 1;
 var MAX_TARGET_LENGTH = 120;
 var MAX_TURNS_PER_MESSAGE = 2e3;
 var MAX_CALLS_PER_TURN = 64;
+function toolTarget(input2) {
+  if (typeof input2 !== "object" || input2 === null) return null;
+  const o = input2;
+  const value = [o.file_path, o.notebook_path, o.path, o.command, o.pattern, o.url, o.query].find((v) => typeof v === "string" && v !== "");
+  return value ?? null;
+}
 function scrubTarget(tool, raw) {
   const line = (raw.split("\n")[0] ?? "").trim();
   if (tool === "Bash") {
@@ -3934,6 +3948,92 @@ Rules:
 - Agent Nodes run Claude Code in the Run's worktree; Command Nodes run bash there (exit 0 is success); approve pauses for a Member to approve or reject; grill asks the Member questions.
 - Use "label" and "extraInstructions" on a placement to tailor a library Node to this Flow.
 - Positions do not matter; they are laid out again.`;
+
+// ../../packages/core/src/transcript.ts
+var TRANSCRIPT_LIMITS = {
+  /** Characters kept of one message; the rest is cut with an ellipsis. */
+  messageChars: 8e3,
+  /** Messages kept of one transcript, the latest ones. */
+  messages: 400,
+  /** Characters of all messages together, so one answer stays well under the socket's limit. */
+  totalChars: 1e6
+};
+function parseLines(jsonl) {
+  const lines = [];
+  for (const raw of jsonl.split("\n")) {
+    if (!raw.trim()) continue;
+    try {
+      const line = JSON.parse(raw);
+      if (typeof line === "object" && line !== null && !Array.isArray(line)) lines.push(line);
+    } catch {
+    }
+  }
+  return lines;
+}
+function keysOf(line) {
+  const keys = [];
+  if (line.uuid) keys.push(`u:${line.uuid}`);
+  if (line.type && line.timestamp) keys.push(`t:${line.type}:${line.timestamp}`);
+  return keys;
+}
+function transcriptKeys(jsonl) {
+  return new Set(parseLines(jsonl).flatMap(keysOf));
+}
+function cut(text, max) {
+  return text.length > max ? `${text.slice(0, max)}\u2026` : text;
+}
+function target(tool, input2, cwd, hide2) {
+  const raw = toolTarget(input2);
+  if (raw === null) return null;
+  let kept = scrubTarget(tool, raw);
+  if (tool !== "Bash" && cwd && !/^[a-z][a-z0-9+.-]*:\/\//i.test(kept)) {
+    const path = kept.replaceAll("\\", "/");
+    const root = cwd.replaceAll("\\", "/").replace(/\/+$/, "");
+    if (root && path.startsWith(`${root}/`)) kept = path.slice(root.length + 1);
+  }
+  return cut(hide2(kept), MAX_TARGET_LENGTH);
+}
+function readTranscript(jsonl, hide2, inherited = /* @__PURE__ */ new Set()) {
+  const messages = [];
+  let skipped = 0;
+  let openId = null;
+  for (const line of parseLines(jsonl)) {
+    if (line.type !== "user" && line.type !== "assistant" || line.isSidechain || line.isMeta || !line.message) continue;
+    if (keysOf(line).some((k) => inherited.has(k))) {
+      skipped++;
+      openId = null;
+      continue;
+    }
+    const content = line.message.content;
+    const blocks = typeof content === "string" ? [{ type: "text", text: content }] : Array.isArray(content) ? content : [];
+    const text = blocks.filter((b) => b.type === "text" && typeof b.text === "string" && b.text.trim() !== "").map((b) => b.text.trim()).join("\n\n");
+    if (line.type === "user") {
+      openId = null;
+      if (text) messages.push({ role: "user", at: line.timestamp ?? null, text: cut(hide2(text), TRANSCRIPT_LIMITS.messageChars), calls: [] });
+      continue;
+    }
+    const calls = blocks.filter((b) => b.type === "tool_use").map((b) => ({ tool: cut(b.name ?? "?", 64), target: target(b.name ?? "?", b.input, line.cwd, hide2) }));
+    if (!text && calls.length === 0) continue;
+    const last = messages.at(-1);
+    const id = line.message.id ?? null;
+    if (last && last.role === "assistant" && id !== null && id === openId) {
+      if (text) last.text = cut(last.text ? `${last.text}
+
+${hide2(text)}` : hide2(text), TRANSCRIPT_LIMITS.messageChars);
+      last.calls = [...last.calls, ...calls].slice(0, MAX_CALLS_PER_TURN);
+    } else {
+      messages.push({ role: "assistant", at: line.timestamp ?? null, text: text ? cut(hide2(text), TRANSCRIPT_LIMITS.messageChars) : "", calls: calls.slice(0, MAX_CALLS_PER_TURN) });
+    }
+    openId = id;
+  }
+  let kept = messages.slice(-TRANSCRIPT_LIMITS.messages);
+  let total = kept.reduce((n, m) => n + m.text.length, 0);
+  while (kept.length > 1 && total > TRANSCRIPT_LIMITS.totalChars) {
+    total -= kept[0].text.length;
+    kept = kept.slice(1);
+  }
+  return { messages: kept, truncated: kept.length < messages.length, inherited: skipped };
+}
 
 // ../../packages/core/src/pairing.ts
 var PAIRING_TTL_MS = 10 * 6e4;
@@ -4690,8 +4790,8 @@ function defineLazy(object2, key, getter) {
 function objectClone(obj) {
   return Object.create(Object.getPrototypeOf(obj), Object.getOwnPropertyDescriptors(obj));
 }
-function assignProp(target, prop, value) {
-  Object.defineProperty(target, prop, {
+function assignProp(target2, prop, value) {
+  Object.defineProperty(target2, prop, {
     value,
     writable: true,
     enumerable: true,
@@ -4705,8 +4805,8 @@ function rawShape(def) {
 function sourceShape(schema) {
   return rawShape(schema._zod.def) ?? schema._zod.def.shape;
 }
-function deferProp(target, key, getter) {
-  Object.defineProperty(target, key, {
+function deferProp(target2, key, getter) {
+  Object.defineProperty(target2, key, {
     get() {
       const value = getter();
       assignProp(this, key, value);
@@ -4716,36 +4816,36 @@ function deferProp(target, key, getter) {
     configurable: true
   });
 }
-function putProp(target, key, value) {
-  if (key in target)
-    assignProp(target, key, value);
+function putProp(target2, key, value) {
+  if (key in target2)
+    assignProp(target2, key, value);
   else
-    target[key] = value;
+    target2[key] = value;
 }
-function mirrorShape(target, source, keys, wrap) {
+function mirrorShape(target2, source, keys, wrap) {
   const raw = sourceShape(source);
   for (const key of keys) {
     const desc = Object.getOwnPropertyDescriptor(raw, key);
     if (!desc.enumerable)
       continue;
     if (desc.get) {
-      deferProp(target, key, () => {
+      deferProp(target2, key, () => {
         const value = source._zod.def.shape[key];
         return wrap ? wrap(value, key) : value;
       });
     } else
-      putProp(target, key, wrap ? wrap(desc.value, key) : desc.value);
+      putProp(target2, key, wrap ? wrap(desc.value, key) : desc.value);
   }
 }
-function mirrorProps(target, source) {
+function mirrorProps(target2, source) {
   for (const key of Reflect.ownKeys(source)) {
     const desc = Object.getOwnPropertyDescriptor(source, key);
     if (!desc.enumerable)
       continue;
     if (desc.get)
-      deferProp(target, key, () => source[key]);
+      deferProp(target2, key, () => source[key]);
     else
-      putProp(target, key, desc.value);
+      putProp(target2, key, desc.value);
   }
 }
 function mergeDefs(...defs) {
@@ -4924,35 +5024,35 @@ function normalizeParams(_params) {
   return params;
 }
 function createTransparentProxy(getter) {
-  let target;
+  let target2;
   return new Proxy({}, {
     get(_, prop, receiver) {
-      target ?? (target = getter());
-      return Reflect.get(target, prop, receiver);
+      target2 ?? (target2 = getter());
+      return Reflect.get(target2, prop, receiver);
     },
     set(_, prop, value, receiver) {
-      target ?? (target = getter());
-      return Reflect.set(target, prop, value, receiver);
+      target2 ?? (target2 = getter());
+      return Reflect.set(target2, prop, value, receiver);
     },
     has(_, prop) {
-      target ?? (target = getter());
-      return Reflect.has(target, prop);
+      target2 ?? (target2 = getter());
+      return Reflect.has(target2, prop);
     },
     deleteProperty(_, prop) {
-      target ?? (target = getter());
-      return Reflect.deleteProperty(target, prop);
+      target2 ?? (target2 = getter());
+      return Reflect.deleteProperty(target2, prop);
     },
     ownKeys(_) {
-      target ?? (target = getter());
-      return Reflect.ownKeys(target);
+      target2 ?? (target2 = getter());
+      return Reflect.ownKeys(target2);
     },
     getOwnPropertyDescriptor(_, prop) {
-      target ?? (target = getter());
-      return Reflect.getOwnPropertyDescriptor(target, prop);
+      target2 ?? (target2 = getter());
+      return Reflect.getOwnPropertyDescriptor(target2, prop);
     },
     defineProperty(_, prop, descriptor) {
-      target ?? (target = getter());
-      return Reflect.defineProperty(target, prop, descriptor);
+      target2 ?? (target2 = getter());
+      return Reflect.defineProperty(target2, prop, descriptor);
     }
   });
 }
@@ -5435,10 +5535,10 @@ function $constructor(name, initializer3, proto, params) {
       let up = own2;
       while (up && up !== ctorProto)
         up = Object.getPrototypeOf(up);
-      const target = up ?? own2;
-      if (!initialized.has(target)) {
-        initialized.add(target);
-        members(target, protoMembers);
+      const target2 = up ?? own2;
+      if (!initialized.has(target2)) {
+        initialized.add(target2);
+        members(target2, protoMembers);
       }
     }
     const proto2 = _.prototype;
@@ -9019,26 +9119,26 @@ function isRecursive(inst, stack, resolve2) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve2);
-      if (answer > result)
-        result = answer;
+      const answer2 = isRecursive(child, stack, resolve2);
+      if (answer2 > result)
+        result = answer2;
     }
   };
   const shape = (sh, spread) => {
-    let answer = NONE;
+    let answer2 = NONE;
     for (const key of Reflect.ownKeys(sh)) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
       const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve2) : NONE;
-      if (child > answer)
-        answer = child;
+      if (child > answer2)
+        answer2 = child;
     }
-    return answer;
+    return answer2;
   };
-  const merge2 = (answer) => {
-    if (answer > result)
-      result = answer;
+  const merge2 = (answer2) => {
+    if (answer2 > result)
+      result = answer2;
   };
   const def = inst._zod.def;
   const kind = def.type;
@@ -9141,10 +9241,10 @@ function isRecursive(inst, stack, resolve2) {
   stack.delete(inst);
   return settle(inst, result);
 }
-function settle(inst, answer) {
-  if (answer !== ASSUMED)
-    recursive.set(inst, answer === PROVEN);
-  return answer;
+function settle(inst, answer2) {
+  if (answer2 !== ASSUMED)
+    recursive.set(inst, answer2 === PROVEN);
+  return answer2;
 }
 function isRecursiveSchema(inst) {
   return isRecursive(inst, /* @__PURE__ */ new Set(), true) !== NONE;
@@ -16950,8 +17050,8 @@ function withParser(schema, parser) {
     installCompiledUserMethods(clone2, schema, parser);
   return clone2;
 }
-function installCompiledUserMethods(target, source, parser) {
-  const targetAny = target;
+function installCompiledUserMethods(target2, source, parser) {
+  const targetAny = target2;
   const sourceAny = source;
   if (typeof sourceAny.safeParse === "function") {
     const originalSafeParse = sourceAny.safeParse;
@@ -19554,26 +19654,26 @@ function _stringFormat(Class2, format, fnOrRegex, _params = {}) {
 }
 
 // ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/to-json-schema.js
-function assignProps(target, ...sources) {
+function assignProps(target2, ...sources) {
   for (const source of sources) {
     for (const key of Reflect.ownKeys(source)) {
       if (Object.prototype.propertyIsEnumerable.call(source, key)) {
-        assignProp(target, key, source[key]);
+        assignProp(target2, key, source[key]);
       }
     }
   }
-  return target;
+  return target2;
 }
 function initializeContext(params) {
-  let target = params?.target ?? "draft-2020-12";
-  if (target === "draft-4")
-    target = "draft-04";
-  if (target === "draft-7")
-    target = "draft-07";
+  let target2 = params?.target ?? "draft-2020-12";
+  if (target2 === "draft-4")
+    target2 = "draft-04";
+  if (target2 === "draft-7")
+    target2 = "draft-07";
   return {
     processors: params.processors ?? {},
     metadataRegistry: params?.metadata ?? globalRegistry,
-    target,
+    target: target2,
     unrepresentable: params?.unrepresentable ?? "throw",
     override: params?.override ?? (() => {
     }),
@@ -20076,8 +20176,8 @@ var createToJSONSchemaMethod = (schema, processors = {}) => (params) => {
   return finalize(ctx, schema);
 };
 var createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params) => {
-  const { libraryOptions, target } = params ?? {};
-  const ctx = initializeContext({ ...libraryOptions ?? {}, target, io, processors });
+  const { libraryOptions, target: target2 } = params ?? {};
+  const ctx = initializeContext({ ...libraryOptions ?? {}, target: target2, io, processors });
   processSchema(schema, ctx);
   extractDefs(ctx, schema);
   return finalize(ctx, schema);
@@ -21271,8 +21371,8 @@ var ZodType = /* @__PURE__ */ $constructor("ZodType", (inst, def) => {
   catch(params) {
     return _catch2(this, params);
   },
-  pipe(target) {
-    return pipe(this, target);
+  pipe(target2) {
+    return pipe(this, target2);
   },
   readonly() {
     return readonly(this);
@@ -23824,7 +23924,32 @@ var messageSchemas = {
     /** `--resume` named a session Claude Code no longer has. */
     unknownSession: external_exports.boolean().optional()
   }),
-  "flow.draftKill": external_exports.object({ jobId: external_exports.string() })
+  "flow.draftKill": external_exports.object({ jobId: external_exports.string() }),
+  // A Node's Claude transcript, read on demand from the Starter's Machine (ADR 0016). Nothing of it is
+  // stored. Agents before 0.8.0 do not know them.
+  "session.read": external_exports.object({
+    requestId: external_exports.string(),
+    sessionId: external_exports.string(),
+    /** The session this one was forked from (ADR 0015): its lines are left out of the answer. */
+    sourceSessionId: external_exports.string().optional()
+  }),
+  "session.transcript": external_exports.object({
+    requestId: external_exports.string(),
+    /** False when Claude Code no longer has the session file. */
+    found: external_exports.boolean(),
+    // TRANSCRIPT_LIMITS of @clauderon/core, masked by the Agent.
+    messages: external_exports.array(
+      external_exports.object({
+        role: external_exports.enum(["user", "assistant"]),
+        at: external_exports.string().nullable(),
+        text: external_exports.string().max(8001),
+        calls: external_exports.array(external_exports.object({ tool: external_exports.string().max(65), target: external_exports.string().max(121).nullable() })).max(64)
+      })
+    ).max(400),
+    truncated: external_exports.boolean(),
+    inherited: external_exports.number().int().nonnegative(),
+    error: external_exports.string().optional()
+  })
 };
 function isMessageType(type) {
   return Object.hasOwn(messageSchemas, type);
@@ -23952,7 +24077,9 @@ var browserRequest = external_exports.discriminatedUnion("type", [
   external_exports.object({ type: external_exports.literal("draft.start"), draftId: external_exports.string().uuid(), description: external_exports.string().min(1).max(4e3) }),
   /** Change the draft as the note says; `flow` is the draft the browser shows, for when the session is gone. */
   external_exports.object({ type: external_exports.literal("draft.revise"), draftId: external_exports.string().uuid(), description: external_exports.string().max(4e3), flow: external_exports.string().max(1e6), note: external_exports.string().min(1).max(4e3) }),
-  external_exports.object({ type: external_exports.literal("draft.cancel"), draftId: external_exports.string().uuid() })
+  external_exports.object({ type: external_exports.literal("draft.cancel"), draftId: external_exports.string().uuid() }),
+  /** A Node's Claude transcript, read from the Starter's Machine (ADR 0016); only the Starter gets it. */
+  external_exports.object({ type: external_exports.literal("session.transcript"), requestId: external_exports.string().min(1).max(64), attemptId: external_exports.string().uuid() })
 ]);
 var NOTIFY_KINDS = ["needs_human", "succeeded", "failed", "interrupted", "approved", "rejected", "answered", "cancelled", "retried"];
 var notifyEvent = external_exports.object({
@@ -24577,12 +24704,6 @@ function short(value, max = 200) {
   const text = typeof value === "string" ? value : JSON.stringify(value);
   return text.length > max ? `${text.slice(0, max)}\u2026` : text;
 }
-function toolTarget(input2) {
-  if (typeof input2 !== "object" || input2 === null) return null;
-  const o = input2;
-  const value = [o.file_path, o.notebook_path, o.path, o.command, o.pattern, o.url, o.query].find((v) => typeof v === "string" && v !== "");
-  return value ?? null;
-}
 function byteSize(content) {
   if (typeof content === "string") return Buffer.byteLength(content);
   if (Array.isArray(content)) return content.reduce((n, part) => n + byteSize(typeof part === "object" && part !== null && "text" in part ? part.text : part), 0);
@@ -24917,7 +25038,7 @@ async function runNode(link, system, options, run2, counter = { next: 0 }, start
       for (let at = 0; at < turns.length; at += MAX_TURNS_PER_MESSAGE) {
         link.send("node.turns", { attemptId: run2.attemptId, turns: turns.slice(at, at + MAX_TURNS_PER_MESSAGE) });
       }
-      result = claudeResult(finalText);
+      result = maskValue(claudeResult(finalText), secrets);
       if (exitCode !== 0) error62 = hide2(errors.reason(exitCode));
       if (maxTurnsReached) error62 = `Claude reached the turn limit${run2.maxTurns ? ` (${run2.maxTurns} turns)` : ""}`;
       if (unknownSession && result === void 0) {
@@ -25014,11 +25135,46 @@ async function runDraft(link, system, options, draft, started = () => {
   }
 }
 
+// src/transcript.ts
+import { join as join4 } from "node:path";
+var SESSION_ID = /^[A-Za-z0-9-]{1,128}$/;
+async function findSessionFile(system, claudeDir, sessionId) {
+  if (!SESSION_ID.test(sessionId)) return null;
+  const projects = join4(claudeDir, "projects");
+  for (const folder of await system.list(projects)) {
+    const path = join4(projects, folder, `${sessionId}.jsonl`);
+    if (await system.exists(path)) return path;
+  }
+  return null;
+}
+function registerTranscriptHandlers(link, system, options) {
+  link.on("session.read", (payload) => void answer(link, system, options, payload));
+}
+async function answer(link, system, options, request) {
+  const hide2 = (text) => mask(text, options.knownSecrets);
+  try {
+    const path = await findSessionFile(system, options.claudeDir, request.sessionId);
+    const text = path ? await system.readFile(path) : null;
+    if (text === null) {
+      link.send("session.transcript", { requestId: request.requestId, found: false, messages: [], truncated: false, inherited: 0 });
+      return;
+    }
+    const sourcePath = request.sourceSessionId ? await findSessionFile(system, options.claudeDir, request.sourceSessionId) : null;
+    const sourceText = sourcePath ? await system.readFile(sourcePath) : null;
+    const transcript = readTranscript(text, hide2, sourceText ? transcriptKeys(sourceText) : void 0);
+    link.send("session.transcript", { requestId: request.requestId, found: true, ...transcript });
+  } catch (failure2) {
+    const error62 = hide2(errorText(failure2));
+    options.log(`session ${request.requestId}: ${error62}`);
+    link.send("session.transcript", { requestId: request.requestId, found: false, messages: [], truncated: false, inherited: 0, error: error62 });
+  }
+}
+
 // src/runtime.ts
 import { execFile } from "node:child_process";
 import { chmod, mkdir as mkdir2, readFile as readFile2, rename, rm as rm2, statfs as statfs2, writeFile as writeFile2 } from "node:fs/promises";
 import { arch, cpus, freemem, hostname as hostname3, platform, totalmem, uptime as uptime2 } from "node:os";
-import { join as join4 } from "node:path";
+import { join as join5 } from "node:path";
 import { promisify } from "node:util";
 
 // ../../node_modules/.pnpm/ws@8.23.0/node_modules/ws/wrapper.mjs
@@ -25103,7 +25259,7 @@ function machineUsageReader(home2) {
   };
 }
 function fileStateStore(dir) {
-  const file2 = join4(dir, "state.json");
+  const file2 = join5(dir, "state.json");
   return {
     async load() {
       try {
@@ -25122,7 +25278,7 @@ function fileStateStore(dir) {
   };
 }
 function pairingFile(home2) {
-  const file2 = join4(home2, "agent.json");
+  const file2 = join5(home2, "agent.json");
   return {
     async load() {
       try {
@@ -25151,7 +25307,7 @@ function alive(pid) {
   }
 }
 async function acquireLock(home2, pid = process.pid) {
-  const file2 = join4(home2, "agent.pid");
+  const file2 = join5(home2, "agent.pid");
   const bootAt = Date.now() - uptime2() * 1e3;
   await mkdir2(home2, { recursive: true });
   try {
@@ -25177,7 +25333,7 @@ import { execFile as execFile2, spawn as spawn2 } from "node:child_process";
 import { existsSync as existsSync2 } from "node:fs";
 import { mkdir as mkdir3, rm as rm3, writeFile as writeFile3 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname as dirname2, join as join5 } from "node:path";
+import { basename, dirname as dirname2, join as join6 } from "node:path";
 import { promisify as promisify2 } from "node:util";
 var SERVICE_LABEL = "com.clauderon.agent";
 var WINDOWS_RUN_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -25187,7 +25343,7 @@ function serviceNames(home2) {
   return { label: `${SERVICE_LABEL}.${suffix}`, unit: `clauderon-agent-${suffix}.service`, runName: `Clauderon Agent (${suffix})` };
 }
 var serviceArgs = (spec) => [spec.node, ...spec.args];
-var logFile = (spec) => join5(spec.home, "agent.log");
+var logFile = (spec) => join6(spec.home, "agent.log");
 var xml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 function launchdPlist(spec) {
   const args2 = serviceArgs(spec).map((a) => `    <string>${xml(a)}</string>`).join("\n");
@@ -25250,8 +25406,8 @@ StandardError=append:${logFile(spec)}
 WantedBy=default.target
 `;
 }
-var windowsLauncherPath = (spec) => join5(spec.home, "agent-service.cmd");
-var windowsHiddenPath = (spec) => join5(spec.home, "agent-service.vbs");
+var windowsLauncherPath = (spec) => join6(spec.home, "agent-service.cmd");
+var windowsHiddenPath = (spec) => join6(spec.home, "agent-service.vbs");
 var windowsHidden = (spec) => `CreateObject("WScript.Shell").Run """${windowsLauncherPath(spec)}""", 0, False\r
 `;
 var windowsRunCommand = (spec) => `wscript.exe //B //Nologo "${windowsHiddenPath(spec)}"`;
@@ -25267,8 +25423,8 @@ function windowsLauncher(spec) {
     ""
   ].join("\r\n");
 }
-var launchdPath = (home2) => join5(homedir(), "Library", "LaunchAgents", `${serviceNames(home2).label}.plist`);
-var systemdPath = (home2) => join5(homedir(), ".config", "systemd", "user", serviceNames(home2).unit);
+var launchdPath = (home2) => join6(homedir(), "Library", "LaunchAgents", `${serviceNames(home2).label}.plist`);
+var systemdPath = (home2) => join6(homedir(), ".config", "systemd", "user", serviceNames(home2).unit);
 var exec = async (file2, args2) => {
   await promisify2(execFile2)(file2, [...args2]);
 };
@@ -25457,23 +25613,23 @@ async function updateAgent(opts) {
 }
 
 // src/version.ts
-var AGENT_VERSION = "0.7.0";
-var SEQ = true ? 1796184049 : null;
+var AGENT_VERSION = "0.8.0";
+var SEQ = true ? 1796352979 : null;
 var PUBLIC_KEY = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA+OTaYL4QUOGoUfKG69aLtFEgBLCDc4G54gtOgzMRZ6c=\n-----END PUBLIC KEY-----\n".trim() !== "" ? "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA+OTaYL4QUOGoUfKG69aLtFEgBLCDc4G54gtOgzMRZ6c=\n-----END PUBLIC KEY-----\n" : null;
-var BUILD = true ? "46b02436e3" : null;
+var BUILD = true ? "f8dcc28e2f" : null;
 var VERSION = BUILD ? `${AGENT_VERSION}+${BUILD}` : `${AGENT_VERSION}-dev`;
 var OPEN_PR_SCRIPT = true ? '#!/usr/bin/env bash\n# clauderon-open-pr: the "Open a pull request" Node (spec M1 \xA74.5, RUN-11).\n# Runs as `pod` in the Run\'s worktree with the Starter\'s own gh login, so the\n# push and the pull request are theirs (ADR 0001). Reads its inputs from the\n# environment the Host Agent sets; prints one JSON line with the pull request.\nset -euo pipefail\n\n: "${CLAUDERON_BASE:?not set}" "${CLAUDERON_BRANCH:?not set}" "${CLAUDERON_TITLE:?not set}"\n\ngit fetch --quiet origin "$CLAUDERON_BASE"\nahead=$(git rev-list --count "origin/$CLAUDERON_BASE..HEAD")\nif [ "$ahead" -eq 0 ]; then\n  echo "no changes"\n  exit 0\nfi\n\ngit push --quiet --set-upstream origin "HEAD:refs/heads/$CLAUDERON_BRANCH"\n\nexisting=$(gh pr list --head "$CLAUDERON_BRANCH" --state open --json number,url --jq \'.[0] // empty\')\nif [ -n "$existing" ]; then\n  # Pushing is enough: the open pull request now shows the new commits.\n  number=$(jq -r .number <<<"$existing")\n  url=$(jq -r .url <<<"$existing")\n  echo "reusing pull request #$number"\nelse\n  body=$(mktemp)\n  trap \'rm -f "$body"\' EXIT\n  {\n    if [ -n "${CLAUDERON_SUMMARY_FILE:-}" ] && [ -s "$CLAUDERON_SUMMARY_FILE" ]; then\n      echo "## Summary"\n      echo\n      cat "$CLAUDERON_SUMMARY_FILE"\n      echo\n      echo\n    fi\n    if [ -n "${CLAUDERON_TEST_RESULT_FILE:-}" ] && [ -s "$CLAUDERON_TEST_RESULT_FILE" ]; then\n      echo "## Test result"\n      echo\n      echo \'```\'\n      cat "$CLAUDERON_TEST_RESULT_FILE"\n      echo\n      echo \'```\'\n      echo\n    fi\n    # A Run started without a Ticket has no issue to refer to.\n    if [ -n "${CLAUDERON_ISSUE_NUMBER:-}" ]; then\n      echo "Refs #$CLAUDERON_ISSUE_NUMBER"\n    fi\n  } >"$body"\n  url=$(gh pr create --base "$CLAUDERON_BASE" --head "$CLAUDERON_BRANCH" --title "$CLAUDERON_TITLE${CLAUDERON_ISSUE_NUMBER:+ (#$CLAUDERON_ISSUE_NUMBER)}" --body-file "$body")\n  number=$(gh pr view "$url" --json number --jq .number)\nfi\n\njq -cn --argjson number "$number" --arg url "$url" \'{pullRequest: {number: $number, url: $url}}\'\n' : null;
 
 // src/workspace.ts
 import { createHash as createHash5 } from "node:crypto";
-import { join as join6 } from "node:path";
-var projectDir = (home2, owner, repo) => join6(home2, "projects", owner, repo);
-var worktreeDir = (home2, runId) => join6(home2, "runs", runId);
+import { join as join7 } from "node:path";
+var projectDir = (home2, owner, repo) => join7(home2, "projects", owner, repo);
+var worktreeDir = (home2, runId) => join7(home2, "runs", runId);
 var SAFE = /^[A-Za-z0-9._/-]+$/;
 var sha2563 = (data) => createHash5("sha256").update(data).digest("hex");
 var EXCLUDE = ".clauderon/";
 async function excludeAgentFiles(system, clone2) {
-  const path = join6(clone2, ".git", "info", "exclude");
+  const path = join7(clone2, ".git", "info", "exclude");
   const current = await system.readFile(path) ?? "";
   if (current.split(/\r?\n/).some((line) => line.trim() === EXCLUDE)) return;
   await system.writeFile(path, `${current}${current === "" || current.endsWith("\n") ? "" : "\n"}${EXCLUDE}
@@ -25486,7 +25642,7 @@ async function writeAttachments(system, worktree, attachments, download) {
     if (attachmentName(file2.name) !== file2.name) throw new Error(`Refusing unsafe file name ${JSON.stringify(file2.name)}`);
     const data = await download(file2.id);
     if (data.length !== file2.size || sha2563(data) !== file2.sha256) throw new Error(`${file2.name} arrived damaged`);
-    await system.writeBytes(join6(worktree, ATTACHMENTS_DIR, file2.name), data);
+    await system.writeBytes(join7(worktree, ATTACHMENTS_DIR, file2.name), data);
   }
 }
 var GIT_IDENTITY = [
@@ -25515,7 +25671,7 @@ function registerWorkspaceHandlers(link, system, { home: home2, log: log2, downl
         const git = (args2) => runText(system, ["git", "-C", dir, ...args2]);
         const path = worktreeDir(home2, runId);
         await oneAtATime(dir, async () => {
-          if (await system.exists(join6(dir, ".git"))) await git(["fetch", "origin", baseBranch]);
+          if (await system.exists(join7(dir, ".git"))) await git(["fetch", "origin", baseBranch]);
           else await runText(system, ["gh", "repo", "clone", `${owner}/${repo}`, dir]);
           await runScript(system, GIT_IDENTITY, [dir]);
           await excludeAgentFiles(system, dir);
@@ -25542,7 +25698,7 @@ function registerWorkspaceHandlers(link, system, { home: home2, log: log2, downl
         const dir = projectDir(home2, owner, repo);
         const git = (args2) => runText(system, ["git", "-C", dir, ...args2]);
         await oneAtATime(dir, async () => {
-          if (await system.exists(join6(dir, ".git"))) {
+          if (await system.exists(join7(dir, ".git"))) {
             if (await system.exists(path)) await git(["worktree", "remove", "--force", path]);
             await git(["worktree", "prune"]);
             if (await run(system, ["git", "-C", dir, "show-ref", "--verify", "--quiet", `refs/heads/${branch}`]) === 0) await git(["branch", "-D", branch]);
@@ -25568,16 +25724,16 @@ var USAGE = `Clauderon Agent ${VERSION}
                             check what this computer needs to take Runs
   install-service           run the Agent whenever you are logged in
   uninstall-service         stop that`;
-var home = process.env.CLAUDERON_HOME ?? join7(homedir2(), ".clauderon");
+var home = process.env.CLAUDERON_HOME ?? join8(homedir2(), ".clauderon");
 var selfPath = fileURLToPath(import.meta.url);
 var pairing = pairingFile(home);
 var log = (message) => console.log(message);
 var interactive = process.stdin.isTTY === true && process.stdout.isTTY === true;
 async function agentBinDir() {
   if (!OPEN_PR_SCRIPT) return resolve(fileURLToPath(new URL("../bin", import.meta.url)));
-  const dir = join7(home, "bin");
+  const dir = join8(home, "bin");
   await mkdir4(dir, { recursive: true });
-  const file2 = join7(dir, "clauderon-open-pr");
+  const file2 = join8(dir, "clauderon-open-pr");
   await writeFile5(file2, OPEN_PR_SCRIPT);
   await chmod2(file2, 493);
   return dir;
@@ -25599,9 +25755,9 @@ function runInTerminal(command2) {
 }
 async function ask(question) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = (await rl.question(`${question} [Y/n] `)).trim().toLowerCase();
+  const answer2 = (await rl.question(`${question} [Y/n] `)).trim().toLowerCase();
   rl.close();
-  return answer === "" || answer === "y" || answer === "yes";
+  return answer2 === "" || answer2 === "y" || answer2 === "yes";
 }
 async function loginsFirst() {
   await refreshToolPath();
@@ -25714,7 +25870,7 @@ async function runCommand() {
     agent.stop();
     void lock.release().finally(() => {
       if (process.platform !== "win32") process.exit(75);
-      const out = openSync(join7(home, "agent.log"), "a");
+      const out = openSync(join8(home, "agent.log"), "a");
       spawn4(process.execPath, [selfPath, "run"], { detached: true, stdio: ["ignore", out, out], windowsHide: true }).unref();
       process.exit(0);
     });
@@ -25723,6 +25879,7 @@ async function runCommand() {
   registerWorkspaceHandlers(agent, system, { home, log, download: attachmentDownloader(process.env.GATEWAY_URL ?? paired.gatewayUrl, paired.token) });
   nodes = registerNodeHandlers(agent, system, { log, knownSecrets: [paired.token], home });
   drafts = registerDraftHandlers(agent, system, { log, knownSecrets: [paired.token], home });
+  registerTranscriptHandlers(agent, system, { log, knownSecrets: [paired.token], claudeDir: process.env.CLAUDE_CONFIG_DIR ?? join8(homedir2(), ".claude") });
   const stopSignals = process.env.CLAUDERON_SERVICE ? ["SIGTERM"] : ["SIGINT", "SIGTERM"];
   for (const signal of stopSignals) {
     process.on(signal, () => {
@@ -25739,7 +25896,7 @@ async function installCommand() {
   if (!await pairing.load()) throw new Error("pair this computer first: pair <url> --no-start, then install-service");
   const path = process.env.PATH;
   const repo = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
-  const spec = BUILD ? { node: process.execPath, args: [selfPath, "run"], cwd: home, home, path } : { node: process.execPath, args: ["--import", "tsx", join7(repo, "apps", "host-agent", "src", "main.ts"), "run"], cwd: repo, home, path };
+  const spec = BUILD ? { node: process.execPath, args: [selfPath, "run"], cwd: home, home, path } : { node: process.execPath, args: ["--import", "tsx", join8(repo, "apps", "host-agent", "src", "main.ts"), "run"], cwd: repo, home, path };
   const logs = await installService(spec);
   log(`The Agent now runs whenever you are logged in. Log: ${logs}`);
 }

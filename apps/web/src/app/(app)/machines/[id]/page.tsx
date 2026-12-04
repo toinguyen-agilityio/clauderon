@@ -10,6 +10,7 @@ import { deps, pageWebUrl, requireOrg } from "../../../../server/runtime";
 import { AutoRefresh } from "../auto-refresh";
 import { CmdBox } from "../cmd-box";
 import { DoctorCard } from "../doctor-card";
+import { KeptWorktrees } from "../kept-worktrees";
 import { CheckLogins, RemoveMachine, UpdateAgent } from "../machine-actions";
 import { claudeAccountLabel, defaultMachineName, machineName, MachineStatusChip, osLabel, DiskStatus, ReadyChip, ResourceMeter, resourceLabels, SlotChips } from "../machine-parts";
 import { MachineSettings } from "../machine-settings";
@@ -39,7 +40,7 @@ export default async function MachinePage({ params }: { params: Promise<{ id: st
   const { member, org } = await requireOrg();
   const view = await viewMachine(deps(org.id), org, member, id);
   if (view === "not-found") notFound();
-  const { machine, canRemove } = view;
+  const { machine, keptWorktrees, canRemove } = view;
   const now = new Date();
   const [latest, web] = await Promise.all([agentManifest(), pageWebUrl()]);
   // ADR 0007: an old install (a clone run with tsx) cannot update itself; a bundle updates on its next connect.
@@ -194,6 +195,8 @@ export default async function MachinePage({ params }: { params: Promise<{ id: st
         </section>
 
         {machine.doctor && <DoctorCard doctor={machine.doctor} mine={machine.mine} now={now} />}
+
+        {machine.mine && machine.paired && <KeptWorktrees runs={keptWorktrees} now={now} />}
 
         <section className="card card-pad stack" aria-labelledby="mach-computer-h">
           <h2 id="mach-computer-h" className="mach-card-h">

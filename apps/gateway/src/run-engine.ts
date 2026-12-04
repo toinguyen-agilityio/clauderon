@@ -19,6 +19,7 @@ import {
   CONTINUE_TURNS,
   DEFAULT_MAX_TURNS,
   mask,
+  maskValue,
   nextNode,
   parseGrillQuestions,
   renderRetryContext,
@@ -299,9 +300,9 @@ export class RunEngine {
 
     const inputs = this.inputsOf(ctx.snapshot, node, attempts);
     if (node.kind === "approve") {
-      // Waits for a person with the input it passes through (spec M3 §2.1); no timeout.
-      const input = inputs[0] ?? null;
-      const round = await askHuman(this.opts.db, { runId, attemptId: attempt.id, kind: "approve", questions: { input }, now: this.now() });
+      // Waits for a person with the inputs it passes through (spec M3 §2.1); no timeout.
+      // `input` stays the first one, for the pages and an older web app.
+      const round = await askHuman(this.opts.db, { runId, attemptId: attempt.id, kind: "approve", questions: { input: inputs[0] ?? null, inputs }, now: this.now() });
       this.opts.live.runChanged(runId);
       if (round !== null) {
         this.opts.live.needsChanged();
@@ -446,16 +447,17 @@ export class RunEngine {
   }
 
   /** Environment of a Command Node; `clauderon-open-pr` reads it (spec M1 §4.5). */
-  private commandEnv(ctx: RunContext, inputs: readonly { name: string; value: unknown }[]): Record<string, string> {
+  private commandEnv(ctx: RunContext, inputs: readonly { type: string; value: unknown }[]): Record<string, string> {
     const env: Record<string, string> = {
       ...(ctx.ticket ? { CLAUDERON_ISSUE_NUMBER: String(ctx.ticket.number) } : {}),
       CLAUDERON_TITLE: ctx.title,
       CLAUDERON_BASE: ctx.project.baseBranch,
       CLAUDERON_BRANCH: ctx.run.branch ?? "",
     };
-    for (const { name, value } of inputs) {
-      if (name === "summary") env.CLAUDERON_SUMMARY = typeof value === "string" ? value : JSON.stringify(value);
-      if (name === "test-result") {
+    // By the input's type, not its name: a Member names a custom Node's inputs freely.
+    for (const { type, value } of inputs) {
+      if (type === "summary") env.CLAUDERON_SUMMARY = typeof value === "string" ? value : JSON.stringify(value);
+      if (type === "test-result") {
         const { exitCode, tail } = value as { exitCode: number; tail: string };
         env.CLAUDERON_TEST_RESULT = `Exit code ${exitCode}\n\n${tail}`;
       }
@@ -558,9 +560,12 @@ export class RunEngine {
       if (result.error) {
         return this.failAttempt(ctx, attempt.id, this.hide(result.error), end);
       }
+      // The Agent masks its result block; masked again here, strings inside objects too, before
+      // anything from it is stored or passed on (#320, NFR-1).
+      const answer = maskValue(result.result, this.opts.secrets);
       if (node.kind === "grill") {
         // Questions instead of Outputs: a new round for a person (spec M3 §2.2).
-        const asked = parseGrillQuestions(result.result);
+        const asked = parseGrillQuestions(answer);
         if (asked && !asked.ok) return this.failAttempt(ctx, attempt.id, asked.reason, end);
         // Outputs while a question is still open, or before the person approved (`approval` exit):
         // the Gateway asks those first, so the Grill cannot skip to the next Node early (#274).
@@ -577,14 +582,15 @@ export class RunEngine {
         }
       }
       if (node.kind === "agent" || node.kind === "grill") {
-        const checked = checkAgentResult(node, node.enabledOptionalOutputs, result.result, result.headCommit ? branch : undefined);
+        const checked = checkAgentResult(node, node.enabledOptionalOutputs, answer, result.headCommit ? branch : undefined);
         if (!checked.ok) return this.failAttempt(ctx, attempt.id, checked.reason, end);
         outputs = checked.outputs;
       } else {
-        const facts = (result.result ?? {}) as { tail?: string; pullRequest?: { number: number; url: string } };
+        const facts = (answer ?? {}) as { tail?: string; pullRequest?: { number: number; url: string } };
         outputs = commandOutputs(node.outputs, node.enabledOptionalOutputs, { exitCode: result.exitCode, tail: facts.tail ?? "", pullRequest: facts.pullRequest }, branch);
       }
 
+      outputs = outputs.map((o) => ({ ...o, value: maskValue(o.value, this.opts.secrets) }));
       await finishAttempt(this.opts.db, attempt.id, { state: "succeeded", ...end, outputs });
       const pullRequest = outputs.find((o) => o.type === "pull-request")?.value as { number: number; url: string } | undefined;
       if (pullRequest) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mask } from "../src/index";
+import { mask, maskValue } from "../src/index";
 
 describe("mask", () => {
   it("T0-9: hides every token pattern and known secret in a mixed log line", () => {
@@ -26,5 +26,24 @@ describe("mask", () => {
 
   it("treats known secrets as plain text, not patterns", () => {
     expect(mask("a.b+c a-b-c", ["a.b+c"])).toBe("••• a-b-c");
+  });
+});
+
+describe("maskValue (#320)", () => {
+  it("masks every string inside arrays and objects and keeps everything else", () => {
+    const value = {
+      summary: "token ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      nested: { list: ["sk-ant-api03-Zz9_Yy8-Xx7Ww6", "Authorization: Bearer abc.def", 3, true, null], pat: "github_pat_11ABCDEFG0123456789_abcdefghij" },
+      known: "the hunter2-is-my-secret value",
+      count: 2,
+    };
+    expect(maskValue(value, ["hunter2-is-my-secret"])).toEqual({
+      summary: "token •••",
+      nested: { list: ["•••", "Authorization: Bearer •••", 3, true, null], pat: "•••" },
+      known: "the ••• value",
+      count: 2,
+    });
+    expect(maskValue(undefined)).toBeUndefined();
+    expect(maskValue("plain")).toBe("plain");
   });
 });

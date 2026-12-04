@@ -1,16 +1,15 @@
 "use client";
 
 import { Icon } from "../icons";
-import { COPY } from "./copy";
 import { useTour } from "./tour-provider";
 
-/** The menu entry that restarts the tour. */
+/** The menu entry that restarts the tour. Always in English, like the rest of the sidebar; only the tour's own text follows its language. */
 export function TakeTourButton() {
-  const { lang, open } = useTour();
+  const { open } = useTour();
   return (
-    <button type="button" className="take-tour" title={COPY[lang].ui.takeTheTour} onClick={open}>
+    <button type="button" className="take-tour" title="Take the tour" onClick={open}>
       {Icon.help}
-      <span className="lbl">{COPY[lang].ui.takeTheTour}</span>
+      <span className="lbl">Take the tour</span>
     </button>
   );
 }
