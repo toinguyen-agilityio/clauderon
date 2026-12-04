@@ -12,6 +12,8 @@ Pick issues, run each one through a configurable Flow of Claude Code, shell and 
 ![pnpm](https://img.shields.io/badge/pnpm-10-F69220?logo=pnpm&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6?logo=typescript&logoColor=white)
 
+**English** · [Tiếng Việt](README.vi.md)
+
 [Overview](#overview) · [How it works](#how-it-works) · [Architecture](#architecture) · [Quick start](#quick-start) · [Configuration](#environment-variables) · [Docs](#documentation) · [Changelog](CHANGELOG.md)
 
 </div>
