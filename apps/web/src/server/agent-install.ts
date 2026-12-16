@@ -382,8 +382,13 @@ ${AGENT_VERIFY_JS}'@, $Utf8)
 }
 
 if (-not $env:CLAUDERON_SKIP_PAIR) {
+  # gh writes its status to stderr; under "Stop" Windows PowerShell 5.1 turns that into a terminating error.
+  $PrevEap = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
   gh auth status *> $null
-  if ($LASTEXITCODE -ne 0) {
+  $GhLoggedIn = ($LASTEXITCODE -eq 0)
+  $ErrorActionPreference = $PrevEap
+  if (-not $GhLoggedIn) {
     Say "Log in to GitHub (Runs push and open pull requests as you)"
     gh auth login --web --git-protocol https; Check "gh auth login"
   }
